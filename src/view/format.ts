@@ -13,27 +13,38 @@ export type BoxDisplay = {
   edge: { high: string; low: string } | null // candidatos de raridades diferentes: caixa cortada na diagonal, a maior no canto superior esquerdo e a menor no inferior direito
   icon: string | null // só sobrou um item: a imagem no lugar do texto
   hint: boolean // ainda não pega: o texto é a categoria lida (apagado), não um item
+  priceTag: string | null // preço bruto abreviado ("350k"), só com o switch "usar preço" ligado e preço lido
+}
+
+/** Preço bruto em milhares: "6k", "270k" (os preços das pools são múltiplos de 1.000). */
+export function priceTag(gross: number): string {
+  return `${Math.round(gross / 1000)}k`
 }
 
 const color = (rarity: number) => RARITY_COLORS[rarity] ?? UNKNOWN_RARITY
 
-export function boxDisplay(b: BoxView): BoxDisplay {
+/** Como a caixa aparece no grid. `usePrice`: o switch "Utilizar preço para avaliar"; ligado, a caixa com preço lido
+ * mostra os itens só das pools daquele preço e a etiqueta do preço. */
+export function boxDisplay(b: BoxView, usePrice = false): BoxDisplay {
+  const tag = usePrice && b.price ? priceTag(b.price.gross) : null
+  const candidates = usePrice && b.pricedCandidates ? b.pricedCandidates : b.candidates
   // o tamanho já está no desenho do grid; antes de pegar, a categoria lida é o que diz mais
   // a caixa revelada pelo jogo já tem o item: aparece como uma caixa pega
-  if (b.picks === 0 && !b.revealed) return { text: b.label ?? '', pct: null, count: 0, color: null, edge: null, icon: null, hint: true }
-  const top = b.candidates[0]
-  if (!top) return { text: '?', pct: null, count: 0, color: null, edge: null, icon: null, hint: false }
-  const rarities = b.candidates.map((c) => c.rarity)
+  if (b.picks === 0 && !b.revealed) return { text: b.label ?? '', pct: null, count: 0, color: null, edge: null, icon: null, hint: true, priceTag: tag }
+  const top = candidates[0]
+  if (!top) return { text: '?', pct: null, count: 0, color: null, edge: null, icon: null, hint: false, priceTag: tag }
+  const rarities = candidates.map((c) => c.rarity)
   const [hi, lo] = [Math.max(...rarities), Math.min(...rarities)]
   return {
     text: top.name,
     // 100% só com um item: com outro possível, arredondar para 100 esconderia que ele existe
-    pct: b.candidates.length > 1 ? Math.min(99, Math.round(top.pct)) : Math.round(top.pct),
-    count: b.candidates.length,
+    pct: candidates.length > 1 ? Math.min(99, Math.round(top.pct)) : Math.round(top.pct),
+    count: candidates.length,
     color: color(top.rarity),
     edge: hi !== lo ? { high: color(hi), low: color(lo) } : null,
     // a imagem diz "é este": só quando não sobrou outro item, por menor que seja a chance dele
-    icon: b.candidates.length === 1 ? top.icon : null,
+    icon: candidates.length === 1 ? top.icon : null,
     hint: false,
+    priceTag: tag,
   }
 }

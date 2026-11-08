@@ -3,7 +3,9 @@ import { t, type Locale } from '../i18n'
 import type { BoxView } from '../engine/view'
 import { RARITY_COLORS } from '../view/format'
 
-defineProps<{ box: BoxView; locale: Locale }>()
+const props = defineProps<{ box: BoxView; locale: Locale }>()
+// preço com o separador de milhar do idioma da página ("270.000" / "270,000")
+const money = (v: number) => v.toLocaleString(props.locale === 'pt' ? 'pt-BR' : 'en-US')
 </script>
 
 <template>
@@ -13,6 +15,10 @@ defineProps<{ box: BoxView; locale: Locale }>()
       {{ t('panel.category', locale) }}: <strong>{{ box.label ?? t('panel.categoryUnknown', locale) }}</strong>
       · {{ t('panel.size', locale) }}: {{ box.w }}x{{ box.h }}
       <template v-if="box.picks > 0"> · {{ t('panel.picks', locale) }}: {{ box.picks }}</template>
+    </p>
+    <p v-if="box.price" class="meta">
+      {{ t('panel.price', locale) }}: <strong>{{ money(box.price.gross) }}</strong>
+      <template v-if="box.price.charged !== null"> ({{ t('panel.charged', locale, { v: money(box.price.charged) }) }})</template>
     </p>
     <p v-if="box.picks === 0">{{ t('panel.notPicked', locale) }}</p>
     <p v-else-if="box.candidates.length === 0">{{ t('panel.none', locale) }}</p>

@@ -3,12 +3,13 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { BoxView, SessionView } from '../engine/view'
 import { boxDisplay } from '../view/format'
 
-const props = defineProps<{ view: SessionView; selected: number | null }>()
+const props = defineProps<{ view: SessionView; selected: number | null; usePrice?: boolean }>()
 const emit = defineEmits<{ select: [number] }>()
 const scroller = ref<HTMLElement | null>(null)
 const gridEl = ref<HTMLElement | null>(null)
 
-const shown = computed(() => props.view.boxes.map((b) => ({ b, d: boxDisplay(b) })))
+// o switch de preço é só da página: alternar troca a lista mostrada na hora, sem passar pelo motor
+const shown = computed(() => props.view.boxes.map((b) => ({ b, d: boxDisplay(b, props.usePrice) })))
 const cols = computed(() => props.view.geometry?.cols ?? 9)
 const first = computed(() => props.view.extent[0])
 const rows = computed(() => Math.max(1, props.view.extent[1] - props.view.extent[0]))
@@ -67,6 +68,7 @@ watch(
           <span v-if="d.pct !== null" class="pct">{{ d.pct }}%</span>
         </template>
         <span v-if="d.count > 1" class="badge">+{{ d.count - 1 }}</span>
+        <span v-if="d.priceTag" class="price">{{ d.priceTag }}</span>
       </button>
     </div>
   </div>
@@ -107,6 +109,11 @@ watch(
   border-radius: 3px; background: rgba(0, 0, 0, 0.55); color: #ffd54f;
 }
 .box.short .badge { bottom: auto; top: 2px; }
+/* preço lido (switch ligado): canto superior esquerdo; o "+N" das caixas de uma linha fica no direito */
+.price {
+  position: absolute; left: 2px; top: 2px; font-size: 10px; font-weight: 700; line-height: 1; padding: 2px 3px;
+  border-radius: 3px; background: rgba(0, 0, 0, 0.6); color: #cfd5df; font-variant-numeric: tabular-nums;
+}
 .pct { font-weight: 700; font-variant-numeric: tabular-nums; }
 .name { hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: var(--lines); -webkit-box-orient: vertical; overflow: hidden; }
 .box.hint .name { font-size: 9.5px; }
