@@ -6,6 +6,7 @@ import type { GridGeometry, GridScan } from './vision/types'
 import { readLabels, type LabelModels } from './vision/label-reader'
 import { vendorTab, type Rgba, type VendorTab } from './vision/vendor-tab'
 import { revealedBoxes, type RevealedBox } from './vision/revealed'
+import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
 
 export const SCAN_INTERVAL_MS = 350 // o mesmo intervalo de varredura do app desktop
 
@@ -24,6 +25,30 @@ export type FrameResult = {
   tab?: VendorTab
   /** Caixas que o jogo revelou (fundo da raridade e imagem do item), com a aba Purchase ativa; ausente sem nenhuma. */
   revealed?: RevealedBox[]
+  /** Preço do tooltip junto do cursor (aba Purchase); `x, y` é o cursor do quadro, sobre a caixa do tooltip. */
+  price?: FramePrice
+}
+
+export type FramePrice = { x: number; y: number; gross: number; charged: number | null }
+
+/** Distância do ponto ao retângulo (0 dentro dele). */
+function distance([x0, y0, x1, y1]: Rect, x: number, y: number): number {
+  const dx = Math.max(x0 - x, 0, x - x1)
+  const dy = Math.max(y0 - y, 0, y - y1)
+  return Math.hypot(dx, dy)
+}
+
+/** O preço do tooltip mais perto do cursor, se estiver a até uma célula dele, com a aba Purchase ativa (o Sell
+ * também tem tooltip com preço: o de venda). Um tooltip mais longe é de outra caixa, de um quadro antes. */
+export function framePrice(gray: Gray, scan: GridScan, tab: VendorTab | undefined, cursor: CursorSample | null, digits: DigitModels | null): FramePrice | null {
+  if (tab !== 'purchase' || !cursor || !digits || scan.overlays.length === 0) return null
+  const near = scan.overlays
+    .map((r) => ({ r, d: distance(r, cursor.x, cursor.y) }))
+    .filter((o) => o.d <= scan.geometry.pitch)
+    .sort((a, b) => a.d - b.d)[0]
+  if (!near) return null
+  const p = readPrice(gray, near.r, scan.geometry.pitch, digits)
+  return p ? { x: cursor.x, y: cursor.y, gross: p.gross, charged: p.charged } : null
 }
 
 /** O vendedor fica na metade direita da tela: sem OCR, é o que separa o grid dele do inventário. */
@@ -37,7 +62,10 @@ export class FramePipeline {
   private lastScanT: number | null = null
   private lastGrid: GridGeometry | null = null
 
-  constructor(private models: LabelModels | null = null) {}
+  constructor(
+    private models: LabelModels | null = null,
+    private digits: DigitModels | null = null,
+  ) {}
 
   /** `rgba`: o mesmo quadro em cores, para conferir a aba do vendedor (sem ele, todo grid vale, como antes). */
   process(gray: Gray, t: number, hint: GridGeometry | null, rgba?: Rgba): FrameResult {
@@ -59,7 +87,18 @@ export class FramePipeline {
       }
     }
     const cursor = this.cursor.find(gray, t, this.lastGrid ?? hint)
+    const price = found ? framePrice(gray, found, tab, cursor, this.digits) : null
     // média só da metade direita, a que o worker lê (e onde fica o vendedor)
-    return { t, cursor, scan: found, mean: meanGray(gray, Math.floor(gray.w / 2)), labels, ...(labelMs !== undefined && { labelMs }), ...(tab !== undefined && { tab }), ...(revealed.length > 0 && { revealed }) }
+    return {
+      t,
+      cursor,
+      scan: found,
+      mean: meanGray(gray, Math.floor(gray.w / 2)),
+      labels,
+      ...(labelMs !== undefined && { labelMs }),
+      ...(tab !== undefined && { tab }),
+      ...(revealed.length > 0 && { revealed }),
+      ...(price && { price }),
+    }
   }
 }

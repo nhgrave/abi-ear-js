@@ -4,10 +4,11 @@ import { Controller, type PickupOutcome } from '../engine/controller'
 import { Dataset } from '../engine/data/dataset'
 import { parseProfileChoice, profileChoiceValue, type ProfileChoice } from '../engine/profiles'
 import type { LabelModels } from '../engine/vision/label-reader'
+import type { DigitModels } from '../engine/vision/price-reader'
 import type { SessionView } from '../engine/view'
 import type { MessageKey } from '../i18n'
 import workletUrl from './audio-worklet.ts?worker&url'
-import { LABEL_MODELS_URLS, loadLabelModels } from './label-data'
+import { DIGIT_MODELS_URL, LABEL_MODELS_URLS, loadDigitModels, loadLabelModels } from './label-data'
 import { createIconLookup } from './icons'
 import { audioTimeMs, DISPLAY_MEDIA_OPTIONS, outputTimestamp, streamProblemKeys } from './capture'
 import { LiveEvents, pickupEvent, type LiveEvent } from './live-events'
@@ -111,6 +112,7 @@ export function createRuntime() {
   let ds: Dataset | null = null
   let refs: Ref[] = []
   let models: LabelModels | null = null
+  let digits: DigitModels | null = null
   let controller: Controller | null = null
   let live: Live | null = null
   let session = 0 // muda a cada start/stop: callbacks de uma sessão antiga não mexem na nova
@@ -137,6 +139,8 @@ export function createRuntime() {
       ds = new Dataset(await resp.json())
       models = await loadLabelModels() // opcional: sem modelos, segue sem ler os rótulos
       if (!models) console.warn(`abi-ear: modelos de rótulo indisponíveis (${LABEL_MODELS_URLS.join(', ')}); seguindo sem ler os rótulos`)
+      digits = await loadDigitModels() // opcional: sem eles, segue sem ler o preço do tooltip
+      if (!digits) console.warn(`abi-ear: modelos de dígito indisponíveis (${DIGIT_MODELS_URL}); seguindo sem ler o preço`)
       controller = new Controller(ds)
       controller.icons = createIconLookup() // caixas reveladas: compara a imagem delas com os ícones dos itens
       state.profile = parseProfileChoice(readProfile(), ds) // perfil que a base não tem mais: automático
@@ -260,6 +264,7 @@ export function createRuntime() {
       const visionWorker = (l.visionWorker = new Worker(new URL('./vision.worker.ts', import.meta.url), { type: 'module' }))
       visionWorker.onerror = () => token === session && fail('problem.worker')
       if (models) visionWorker.postMessage({ type: 'models', models } satisfies VisionIn) // antes dos quadros
+      if (digits) visionWorker.postMessage({ type: 'digits', digits } satisfies VisionIn)
       let busy = false
       visionWorker.onmessage = (e: MessageEvent<VisionOut>) => {
         busy = false

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { LABEL_MODELS_URLS, loadLabelModels, mergeLabelModels } from './label-data'
+import { DIGIT_MODELS_URL, LABEL_MODELS_URLS, loadDigitModels, loadLabelModels, mergeLabelModels } from './label-data'
 
 const VALID = { version: 1 as const, textLevel: 110, minScore: 0.5, margin: 0.15, models: [{ label: 'Collectibles', w: 1, mask: 'AAAA' }] }
 const PT = { version: 1 as const, textLevel: 110, minScore: 0.5, margin: 0.15, models: [{ label: 'Paper', w: 1, mask: 'BBBB' }] }
@@ -80,5 +80,31 @@ describe('mergeLabelModels', () => {
   })
   it('is null with no files', () => {
     expect(mergeLabelModels([])).toBeNull()
+  })
+})
+
+describe('loadDigitModels', () => {
+  const DIGITS = { version: 1, textLevel: 110, glyphW: 12, glyphH: 16, minScore: 0.7, margin: 0.1, digits: [{ digit: 0, mask: 'AAAA' }] }
+  const answering = (status: number, body: unknown) =>
+    (async (url: string) => {
+      expect(url).toBe(DIGIT_MODELS_URL)
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+    }) as unknown as typeof fetch
+
+  it('loads data/labels/digits.json', async () => {
+    expect(DIGIT_MODELS_URL).toBe('data/labels/digits.json')
+    expect(await loadDigitModels(answering(200, DIGITS))).toEqual(DIGITS)
+  })
+
+  it('accepts the shipped public/data/labels/digits.json', async () => {
+    const shipped = readFileSync(new URL('../../public/data/labels/digits.json', import.meta.url), 'utf8')
+    expect((await loadDigitModels(answering(200, shipped)))?.digits.length).toBeGreaterThan(0)
+  })
+
+  it('is null on an HTTP error, invalid JSON, another version or missing fields (the page reads no price)', async () => {
+    expect(await loadDigitModels(answering(404, 'x'))).toBeNull()
+    expect(await loadDigitModels(answering(200, '{oops'))).toBeNull()
+    expect(await loadDigitModels(answering(200, { ...DIGITS, version: 2 }))).toBeNull()
+    expect(await loadDigitModels(answering(200, { ...DIGITS, digits: [{ digit: 'x' }] }))).toBeNull()
   })
 })
