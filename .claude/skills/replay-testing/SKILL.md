@@ -23,6 +23,8 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | Frames the recorder dropped | `bash scripts/gaps.sh <name> [min-ms] [from-ms] [to-ms]` |
 | See a frame (then Read the jpg) | `bash scripts/frame.sh <name> <ms> [vendor\|full\|top\|bottom\|zoom:X,Y,W,H]` |
 | Rebuild label models of a language | `bash scripts/build-labels.sh pt\|en` |
+| Tooltips and the price read in them | `bash scripts/probe.sh <name> prices [from-ms] [to-ms] [step-ms]` |
+| Rebuild the digit models (tooltip price) | `bash scripts/build-digits.sh [--except <name>]` |
 
 Groups: `en` = the 5 English recordings with the desktop app log (the attribution and category reference);
 `pt` = recordings whose `labels-truth.json` says `"language": "pt"`; `all` = both. Known recordings: `recordings.md`.
@@ -34,8 +36,11 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
 4. Missing categories: write `<rec>/labels-truth.json` (frames where the cursor is off the boxes, boxes as listed
    by `probe.sh boxes`, category by its English base name, `"language"`), then `build-labels.sh <lang>`, then check
    held-out frames with `probe.sh boxes` and `probe.sh truth`.
-5. Engine fix: failing unit test first (session/grid tests), then `replay.sh all --base <last round>`.
-6. Report with the summary numbers; say which differences are improvements and which are regressions.
+5. Prices: write `<rec>/prices-truth.json` (`{"language", "frames": [{"frame", "gross", "charged"}]}`, gross = the
+   struck price, charged = the discounted one or null) from frames listed by `probe.sh <rec> prices`; check with
+   `build-digits.sh --except <rec>` then `probe.sh <rec> prices` (the `gabarito:` line), then rebuild with all.
+6. Engine fix: failing unit test first (session/grid tests), then `replay.sh all --base <last round>`.
+7. Report with the summary numbers; say which differences are improvements and which are regressions.
 
 ## Reading the results
 - `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a
