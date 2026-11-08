@@ -42,6 +42,8 @@ export class Dataset {
   typeIds = new Map<string, number>()
   typeNames = new Map<number, string>()
   profiles = new Map<number, Profile>()
+  /** Os preços distintos das pools (o preço bruto que o vendedor mostra no tooltip é um destes). */
+  readonly poolPrices: ReadonlySet<number>
 
   constructor(input: unknown) {
     const raw = input as any
@@ -68,6 +70,7 @@ export class Dataset {
       weightTotal: p.weightTotal,
       entries: p.items.map((e: any) => ({ itemId: e.id, weight: e.weight })),
     }))
+    this.poolPrices = new Set(this.pools.map((p) => p.price))
     for (const s of raw.sounds) this.sounds.set(s.id, { id: s.id, pickup: s.pickup, drop: s.drop })
     for (const t of raw.types) {
       this.typeIds.set(t.name, t.id)
@@ -81,6 +84,11 @@ export class Dataset {
         maps: (p.maps ?? []).map((m: any) => ({ mapName: m.mapName, mode: m.mode })),
       })
     }
+  }
+
+  /** Existe pool da categoria (null: qualquer uma) a esse preço em algum dos perfis? */
+  hasPoolAt(profileIds: number[], typeId: number | null, price: number): boolean {
+    return profileIds.some((id) => this.poolsFor(id, typeId, price).length > 0)
   }
 
   poolsFor(profileId: number, typeId: number | null = null, price: number | null = null): Pool[] {
