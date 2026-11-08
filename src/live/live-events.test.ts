@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LiveEvents, pickupEvent } from './live-events'
+import { LiveEvents, pickupEvent, priceEvent } from './live-events'
 
 const pickup = { kind: 'pickup' as const, t: 1000.4, soundId: 7, score: 0.93, hits: [] }
 
@@ -57,5 +57,12 @@ describe('LiveEvents', () => {
     const seen: string[] = []
     ev.on((e) => seen.push(e.type))
     expect(seen).toEqual(['health', 'problems'])
+  })
+})
+
+describe('priceEvent', () => {
+  it('records the box and the price written on it, at the frame time', () => {
+    const e = priceEvent({ box: { col: 0, row: 4, w: 2, h: 2, label: 'Uncommon Mystery Cargo' }, gross: 270000, charged: 216000 }, 1794164123419)
+    expect(e).toEqual({ type: 'price', t: 1794164123419, box: { col: 0, row: 4, w: 2, h: 2, label: 'Uncommon Mystery Cargo' }, gross: 270000, charged: 216000 })
   })
 })

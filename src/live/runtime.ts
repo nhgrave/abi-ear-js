@@ -11,7 +11,7 @@ import workletUrl from './audio-worklet.ts?worker&url'
 import { DIGIT_MODELS_URL, LABEL_MODELS_URLS, loadDigitModels, loadLabelModels } from './label-data'
 import { createIconLookup } from './icons'
 import { audioTimeMs, DISPLAY_MEDIA_OPTIONS, outputTimestamp, streamProblemKeys } from './capture'
-import { LiveEvents, pickupEvent, type LiveEvent } from './live-events'
+import { LiveEvents, pickupEvent, priceEvent, type LiveEvent } from './live-events'
 import { audioHealth, cursorHealth, screenHealth, vendorHealth, type Health } from './health'
 import type { AudioIn, AudioOut, VisionIn, VisionOut } from './protocol'
 
@@ -270,7 +270,8 @@ export function createRuntime() {
         busy = false
         if (token !== session || e.data.type !== 'result') return
         const r = e.data.result
-        controller!.onFrame(r)
+        const priced = controller!.onFrame(r)
+        if (priced) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
         lastFrameMs = r.t
         means.push([r.t, r.mean])
         const [w, h] = e.data.size

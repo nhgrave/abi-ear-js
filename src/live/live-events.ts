@@ -1,6 +1,6 @@
 /** O que a análise ao vivo fez, para quem quiser registrar (o gravador do modo local salva no events.jsonl de cada
  * gravação). Os instantes são epoch ms no relógio da página, o mesmo dos quadros e do áudio gravados. */
-import type { PickupOutcome } from '../engine/controller'
+import type { PickupOutcome, PriceAssigned } from '../engine/controller'
 
 type BoxInfo = { col: number; row: number; w: number; h: number; label: string | null }
 type HealthMap = Record<string, { level: string; reason: string }>
@@ -16,6 +16,7 @@ export type LiveEvent =
       box: BoxInfo | null
     }
   | { type: 'near-miss'; t: number; sound: string; score: number }
+  | { type: 'price'; t: number; box: BoxInfo; gross: number; charged: number | null }
   | { type: 'health'; t: number; health: HealthMap }
   | { type: 'problems'; t: number; problems: string[] }
 
@@ -30,6 +31,11 @@ export function pickupEvent(out: PickupOutcome, sound: string, box: BoxInfo | nu
     reason: out.kind === 'unassigned' ? out.reason : null,
     box: box && { col: box.col, row: box.row, w: box.w, h: box.h, label: box.label },
   }
+}
+
+/** Preço do tooltip gravado numa caixa; `t` já em epoch ms (o tempo do quadro). */
+export function priceEvent(a: PriceAssigned, t: number): LiveEvent {
+  return { type: 'price', t, box: { ...a.box }, gross: a.gross, charged: a.charged }
 }
 
 export class LiveEvents {

@@ -17,11 +17,12 @@ import { describe, expect, it } from 'vitest'
 import { Listener, type ListenEvent } from './audio/listener'
 import { SoundMatcher } from './audio/matcher'
 import { WINDOW_MS } from './attribution'
-import { Controller, type PickupOutcome } from './controller'
+import { Controller, type PickupOutcome, type PriceAssigned } from './controller'
 import { Dataset } from './data/dataset'
-import { FramePipeline } from './pipeline'
+import { FramePipeline, type FrameResult } from './pipeline'
 import { rgbaToGray } from './vision/image'
 import type { LabelModels } from './vision/label-reader'
+import type { DigitModels } from './vision/price-reader'
 import { mergeLabelModels } from '../live/label-data'
 import { PNG } from 'pngjs'
 import { iconImage, type BoxImage } from './vision/revealed'
@@ -112,7 +113,22 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         revealedLines.push(`  ${new Date(t).toISOString()} (${b.col}, ${b.row}) ${b.w}x${b.h} ${b.label ?? 'sem categoria'}: ${ds.items.get(b.revealedItem)?.name}`)
       }
     }
-    const pipeline = new FramePipeline(MODELS ? mergeLabelModels(MODELS.split(',').map((f) => readJson<LabelModels>(f))) : null)
+    // dígitos do preço do tooltip, como a página baixa de data/labels/digits.json (ABI_DIGIT_MODELS troca o arquivo)
+    const digitsPath = process.env.ABI_DIGIT_MODELS ?? 'public/data/labels/digits.json'
+    const digits = existsSync(digitsPath) ? readJson<DigitModels>(digitsPath) : null
+    const pipeline = new FramePipeline(MODELS ? mergeLabelModels(MODELS.split(',').map((f) => readJson<LabelModels>(f))) : null, digits)
+    const prices = { tooltips: 0, assigned: 0, invalid: 0, boxes: new Set<number>(), ms: [] as number[] }
+    const notePrice = (r: FrameResult, a: PriceAssigned | null, ms: number) => {
+      if (!r.price) return
+      prices.tooltips++
+      prices.ms.push(ms)
+      if (!a) return
+      prices.assigned++
+      const box = controller.session.boxAtScreen(r.price.x, r.price.y)
+      if (box) prices.boxes.add(box.uid)
+      const typeId = a.box.label !== null ? (ds.typeIds.get(a.box.label) ?? null) : null
+      if (!ds.hasPoolAt(controller.profiles(), typeId, a.gross)) prices.invalid++
+    }
     const picks = (LOG ? parseAppPicks(readFileSync(LOG, 'latin1')) : []).filter((p) => p.t >= frames[0].t && p.t <= frames[frames.length - 1].t)
     const counts: Record<string, number> = {}
     const wrong: string[] = []
@@ -218,9 +234,11 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         lastFrameT = frames[fi].t
         const img = decode(readFileSync(frames[fi].path), { useTArray: true, formatAsRGBA: true })
         const gray = rgbaToGray(img.data as unknown as Uint8ClampedArray, img.width, img.height)
+        const t0 = performance.now()
         const r = pipeline.process(gray, frames[fi].t, controller.hint(), { w: img.width, h: img.height, data: img.data })
+        const processMs = performance.now() - t0
         if (r.labelMs !== undefined) labelMs.push(r.labelMs)
-        controller.onFrame(r)
+        notePrice(r, controller.onFrame(r), processMs)
         noteRevealed(frames[fi].t)
         snapshot(frames[fi].t)
         judgeLabels(frames[fi].t)
@@ -245,8 +263,13 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const appSummary = LOG
       ? `${picks.length} pegadas do app, ${heard} com som, ${heardTotal} pegadas ouvidas\n${JSON.stringify(counts)}\n${wrong.join('\n')}\n`
       : `sem log do app; ${heardTotal} pegadas ouvidas\n`
+    prices.ms.sort((a, b) => a - b)
+    const p95 = prices.ms.length ? prices.ms[Math.min(prices.ms.length - 1, Math.floor(0.95 * prices.ms.length))].toFixed(1) : '-'
+    const priceSummary = digits
+      ? `preços: ${prices.assigned} gravados em ${prices.boxes.size} caixas, ${prices.invalid} fora das pools, de ${prices.tooltips} tooltips lidos (quadro com tooltip lido: p95 ${p95} ms)\n`
+      : ''
     const revealedSummary = `caixas reveladas identificadas: ${revealedLines.length}\n${revealedLines.map((x) => `${x}\n`).join('')}`
-    const summary = `${DIR}\n${appSummary}${liveSummary}${labelSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`
+    const summary = `${DIR}\n${appSummary}${liveSummary}${labelSummary}${priceSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`
     console.log(summary)
     if (process.env.ABI_REPLAY_OUT) writeFileSync(process.env.ABI_REPLAY_OUT, summary)
     if (STRICT && LOG) {

@@ -53,6 +53,10 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
 - `caixas reveladas identificadas`: boxes the game revealed (rarity background, item picture) matched to an item
   icon. Only 2026-11-07-160851 has them; any identification elsewhere is a false positive. 2026-11-08-155416 has
   *quality* reveals ("Qualidade ... revelada": rarity background, generic crate, no item picture): 0 expected there.
+- `preços: N gravados em M caixas, K fora das pools, de T tooltips lidos`: T = frames whose tooltip next to the
+  cursor gave a price (Purchase tab only), N = prices written on a box, K = written prices with no pool for that
+  box's category in the profiles in use (expected 0; look at the frame when not). `quadro com tooltip lido: p95`
+  is the whole frame analysis time on those frames (compare with `leitura por varredura`).
 - The game chat line "<player> gastou N Koen em uma carga misteriosa e obteve [Item]" is ground truth for the box
   that was bought: check that the item was among the page's candidates for that box.
 
