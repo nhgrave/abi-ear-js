@@ -24,4 +24,10 @@ describe('exampleView', () => {
     expect(b.candidates[0].name).toBe('Skyhook Synchronized Array Mirror')
     expect(boxDisplay(b).edge).not.toBeNull()
   })
+  it('has boxes with price: one changes when the price switch is on, and a picked one has no price', () => {
+    const changes = view.boxes.filter((b) => b.pricedCandidates && b.pricedCandidates.map((c) => c.name).join() !== b.candidates.map((c) => c.name).join())
+    expect(changes.length).toBeGreaterThan(0)
+    expect(boxDisplay(changes[0], true).text).not.toBe(boxDisplay(changes[0], false).text)
+    expect(view.boxes.some((b) => b.picks > 0 && b.price === null)).toBe(true)
+  })
 })

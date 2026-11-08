@@ -226,7 +226,9 @@ export class Controller {
     box.ranking = rank(this.ds, this.profiles(), typeId, null, box.hits(), box.size)
     const price = this.validPrice(box)
     const priced = price !== null ? rank(this.ds, this.profiles(), typeId, price, box.hits(), box.size) : null
-    box.pricedRanking = priced && priced.candidates.length > 0 ? priced : null // nenhum item do som naquele preço: como sem preço
+    // nenhum item do som e do tamanho naquele preço (o rank trocaria por itens de outro tamanho): como sem preço
+    const usable = priced && priced.candidates.length > 0 && (!priced.sizeRelaxed || box.ranking.sizeRelaxed)
+    box.pricedRanking = usable ? priced : null
   }
 
   private rerankPicked(): void {

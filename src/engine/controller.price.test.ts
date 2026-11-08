@@ -99,6 +99,19 @@ describe('price of a box', () => {
     expect(viewOf(c, A).candidates.length).toBe(3)
   })
 
+  it('does not show items of another size when the pools of that price have the sound only in other sizes', () => {
+    // rank() ignora o tamanho quando ele zera a lista: com o preço, isso traria itens que não cabem na caixa
+    const c = picked()
+    const umc = ds.typeIds.get(UMC)!
+    const otherSize = [...ds.poolPrices].find((p) => {
+      const items = ds.poolsFor(5, umc, p).flatMap((pool) => pool.entries.map((e) => ds.items.get(e.itemId)!)).filter((it) => it?.soundId === 2)
+      return items.length > 0 && !items.some((it) => it.size.join() === '2,2')
+    })
+    expect(otherSize).toBeDefined()
+    c.onFrame(frame(2300, { cursor: center(A), price: at(A, otherSize!) }))
+    expect(viewOf(c, A).pricedCandidates).toBeNull()
+  })
+
   it('shows the same view as before when no price was read', () => {
     const strip = (c: Controller) => c.view().boxes.map(({ uid: _, ...b }) => b)
     const withPrice = picked()
