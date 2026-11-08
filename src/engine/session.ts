@@ -2,6 +2,7 @@
  * Sem `pending` nem preço (v0.1 não tem tooltip): a pegada já chega com o áudio pronto. */
 import type { Ranking, SoundHit } from './candidates'
 import { align, readingOrder } from './reflow'
+import type { PriceReading } from './vision/price-reader'
 import { estimateRowShift } from './vision/scroll'
 import { boxCells, cellAt, cellKey, parseCellKey, type BoxRect, type GridGeometry, type GridScan } from './vision/types'
 
@@ -30,6 +31,7 @@ export type TrackedBoxInit = {
   seenAt?: number
   stale?: boolean
   revealedItem?: number | null
+  price?: PriceReading | null
 }
 
 export class TrackedBox {
@@ -41,6 +43,8 @@ export class TrackedBox {
   seenAt: number // último scan em que apareceu
   stale: boolean // fora da vista quando o estoque se reorganizou: a posição pode ter mudado
   revealedItem: number | null // item que o jogo revelou na caixa (imagem dentro dela), ou null
+  price: PriceReading | null // preço lido no tooltip (bruto e cobrado), ou null
+  pricedRanking: Ranking | null // itens só das pools daquele preço; null sem preço válido
 
   constructor(
     public col: number,
@@ -58,6 +62,8 @@ export class TrackedBox {
     this.seenAt = init.seenAt ?? 0
     this.stale = init.stale ?? false
     this.revealedItem = init.revealedItem ?? null
+    this.price = init.price ?? null
+    this.pricedRanking = null
   }
 
   get key(): string {
@@ -104,6 +110,8 @@ export class TrackedBox {
     this.ranking = other.ranking
     this.uid = other.uid
     this.revealedItem = this.revealedItem ?? other.revealedItem
+    this.price = this.price ?? other.price
+    this.pricedRanking = other.pricedRanking
   }
 }
 

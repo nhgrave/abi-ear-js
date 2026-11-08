@@ -1,12 +1,12 @@
 /** Junta visão, cursor, rótulos e áudio na sessão do vendedor (abi_ear/controller.py sem tooltip nem calibração). */
 import { attribute, CursorHistory, type Attribution } from './attribution'
 import type { ListenEvent } from './audio/listener'
-import { rank } from './candidates'
+import { rank, type Candidate } from './candidates'
 import type { Dataset } from './data/dataset'
-import type { FrameResult, LabelReading } from './pipeline'
+import type { FramePrice, FrameResult, LabelReading } from './pipeline'
 import { allProfileIds, profilesForLabels, type ProfileChoice } from './profiles'
 import { TrackedBox, VendorSession } from './session'
-import type { SessionView } from './view'
+import type { CandidateView, SessionView } from './view'
 import { boxCells, cellKey, type GridGeometry, type GridScan } from './vision/types'
 import { identify, type BoxImage, type RevealedBox } from './vision/revealed'
 
@@ -24,6 +24,17 @@ export type PickupOutcome =
   | { kind: 'unassigned'; reason: Extract<Attribution, { kind: 'none' }>['reason'] | 'no-vendor'; event: Pickup }
 
 const NO_LABELS: ReadonlyMap<string, string | null> = new Map()
+
+/** Preço gravado numa caixa num quadro: a caixa (em linhas de conteúdo) e o preço lido. */
+export type PriceAssigned = { box: { col: number; row: number; w: number; h: number; label: string | null }; gross: number; charged: number | null }
+
+const candidateView = (c: Candidate): CandidateView => ({
+  itemId: c.item.id,
+  name: c.item.name,
+  pct: c.pct,
+  rarity: c.item.rarity,
+  icon: c.item.iconUrl ? `data/icons/${Math.trunc(c.item.id)}.png` : null,
+})
 
 export class Controller {
   session = new VendorSession()
@@ -78,24 +89,25 @@ export class Controller {
     return this.session.geometry
   }
 
-  onFrame(r: FrameResult): void {
+  /** Um quadro analisado. Devolve o preço gravado numa caixa neste quadro (para o evento da gravação), ou null. */
+  onFrame(r: FrameResult): PriceAssigned | null {
     if (r.cursor) {
       this.history.add(r.cursor)
       this.lastArrowMs = r.t
     } else {
       this.history.add({ t: r.t, missing: true })
     }
-    if (r.scan === undefined) return // sem varredura neste quadro
+    if (r.scan === undefined) return null // sem varredura neste quadro
     // só o vendedor tem a aba Purchase ativa acima do grid: armazém, saque, chão e a aba Sell não são o vendedor
     if (r.scan !== null && r.tab !== undefined && r.tab !== 'purchase') {
       this.vendorVisible = false // a sessão fica guardada
-      return
+      return null
     }
     const readings = r.labels
     const anyLabel = readings.some((x) => x.label !== null)
     if (r.scan === null || this.rejectedByText(r.scan, readings, anyLabel) || this.otherScreen(r.scan, readings, anyLabel, r.t)) {
       this.vendorVisible = false // a sessão fica guardada: o vendedor pode ser reaberto
-      return
+      return null
     }
     if (this.session.isExpired(r.t) && this.session.boxes.size > 0 && !this.session.reopen(r.scan)) {
       this.newSession() // outro vendedor, ou o estoque mudou demais
@@ -104,10 +116,27 @@ export class Controller {
     // só vota quando a sessão aplicou o scan: aguardando confirmação, as posições guardadas são as do layout anterior
     // os rótulos do quadro só ajudam a reconhecer as caixas numa reorganização; a categoria vem da votação
     const hints = new Map(readings.flatMap((x) => (x.label !== null ? [[cellKey(x.col, x.row), x.label] as const] : [])))
-    if (this.session.applyScan(this.plausible(r.scan), NO_LABELS, r.t, hints)) {
-      this.vote(readings, r.t)
-      if (r.revealed) this.reveal(r.revealed)
-    }
+    if (!this.session.applyScan(this.plausible(r.scan), NO_LABELS, r.t, hints)) return null
+    this.vote(readings, r.t)
+    if (r.revealed) this.reveal(r.revealed)
+    return r.price ? this.setPrice(r.price) : null
+  }
+
+  /** Grava o preço do tooltip na caixa inteira sob o cursor do quadro; leitura nova substitui a anterior. */
+  private setPrice(p: FramePrice): PriceAssigned | null {
+    const box = this.session.boxAtScreen(p.x, p.y)
+    if (!box || box.clipped) return null
+    box.price = { gross: p.gross, charged: p.charged }
+    if (box.picks > 0 || box.revealedItem !== null) this.rerank(box) // antes de pegar a caixa mostra só a categoria
+    return { box: { col: box.col, row: box.row, w: box.w, h: box.h, label: box.label }, gross: p.gross, charged: p.charged }
+  }
+
+  /** O preço da caixa vale se alguma pool da categoria (qualquer uma, sem categoria lida) tem esse preço nos perfis
+   * em uso; um preço sem pool (o cobrado com desconto, ou lido errado) é como nenhum. */
+  private validPrice(box: TrackedBox): number | null {
+    if (!box.price) return null
+    const typeId = box.label !== null ? (this.ds.typeIds.get(box.label) ?? null) : null
+    return this.ds.hasPoolAt(this.profiles(), typeId, box.price.gross) ? box.price.gross : null
   }
 
   /** Identifica as caixas reveladas ainda sem item: a imagem dentro delas contra os ícones dos itens que cabem. */
@@ -179,13 +208,9 @@ export class Controller {
         picks: b.picks,
         revealed: b.revealedItem !== null,
         sizeRelaxed: b.ranking?.sizeRelaxed ?? false,
-        candidates: (b.ranking?.candidates ?? []).map((c) => ({
-          itemId: c.item.id,
-          name: c.item.name,
-          pct: c.pct,
-          rarity: c.item.rarity,
-          icon: c.item.iconUrl ? `data/icons/${Math.trunc(c.item.id)}.png` : null,
-        })),
+        candidates: (b.ranking?.candidates ?? []).map(candidateView),
+        price: this.validPrice(b) !== null ? { gross: b.price!.gross, charged: b.price!.charged } : null,
+        pricedCandidates: b.pricedRanking && this.validPrice(b) !== null ? b.pricedRanking.candidates.map(candidateView) : null,
       })),
     }
   }
@@ -194,10 +219,14 @@ export class Controller {
     const item = box.revealedItem !== null ? this.ds.items.get(box.revealedItem) : undefined
     if (item) {
       box.ranking = { candidates: [{ item, pct: 100 }], sizeRelaxed: false } // o jogo mostrou o item: não há dúvida
+      box.pricedRanking = this.validPrice(box) !== null ? box.ranking : null
       return
     }
     const typeId = box.label !== null ? (this.ds.typeIds.get(box.label) ?? null) : null
     box.ranking = rank(this.ds, this.profiles(), typeId, null, box.hits(), box.size)
+    const price = this.validPrice(box)
+    const priced = price !== null ? rank(this.ds, this.profiles(), typeId, price, box.hits(), box.size) : null
+    box.pricedRanking = priced && priced.candidates.length > 0 ? priced : null // nenhum item do som naquele preço: como sem preço
   }
 
   private rerankPicked(): void {
