@@ -27,6 +27,7 @@ export type FrameResult = {
   revealed?: RevealedBox[]
   /** Preço do tooltip junto do cursor (aba Purchase); `x, y` é o cursor do quadro, sobre a caixa do tooltip. */
   price?: FramePrice
+  priceMs?: number // tempo da procura e leitura do preço neste quadro (medido no replay)
 }
 
 export type FramePrice = { x: number; y: number; gross: number; charged: number | null }
@@ -87,7 +88,13 @@ export class FramePipeline {
       }
     }
     const cursor = this.cursor.find(gray, t, this.lastGrid ?? hint)
-    const price = found ? framePrice(gray, found, tab, cursor, this.digits) : null
+    let price: FramePrice | null = null
+    let priceMs: number | undefined
+    if (found && this.digits) {
+      const t0 = performance.now()
+      price = framePrice(gray, found, tab, cursor, this.digits)
+      priceMs = performance.now() - t0
+    }
     // média só da metade direita, a que o worker lê (e onde fica o vendedor)
     return {
       t,
@@ -99,6 +106,7 @@ export class FramePipeline {
       ...(tab !== undefined && { tab }),
       ...(revealed.length > 0 && { revealed }),
       ...(price && { price }),
+      ...(priceMs !== undefined && { priceMs }),
     }
   }
 }

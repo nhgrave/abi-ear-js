@@ -55,8 +55,8 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
   *quality* reveals ("Qualidade ... revelada": rarity background, generic crate, no item picture): 0 expected there.
 - `preços: N gravados em M caixas, K fora das pools, de T tooltips lidos`: T = frames whose tooltip next to the
   cursor gave a price (Purchase tab only), N = prices written on a box, K = written prices with no pool for that
-  box's category in the profiles in use (expected 0; look at the frame when not). `quadro com tooltip lido: p95`
-  is the whole frame analysis time on those frames (compare with `leitura por varredura`).
+  box's category in the profiles in use (look at the frame when not 0). `leitura do preço: p95` is the time of
+  finding and reading the tooltip in each scan (~0.2–0.5 ms per tooltip measured on 155416).
 - The game chat line "<player> gastou N Koen em uma carga misteriosa e obteve [Item]" is ground truth for the box
   that was bought: check that the item was among the page's candidates for that box.
 

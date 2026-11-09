@@ -9,6 +9,7 @@ import { TrackedBox, VendorSession } from './session'
 import type { CandidateView, SessionView } from './view'
 import { boxCells, cellKey, type GridGeometry, type GridScan } from './vision/types'
 import { identify, type BoxImage, type RevealedBox } from './vision/revealed'
+import { MIN_ARROW_SCORE } from './vision/arrow'
 
 /** Ícone de um item na escala da comparação de caixas reveladas (w x h células), ou null enquanto não carregou. */
 export type IconLookup = (itemId: number, w: number, h: number) => BoxImage | null
@@ -16,6 +17,8 @@ export type IconLookup = (itemId: number, w: number, h: number) => BoxImage | nu
 export const MAX_LAYOUT_AGE_MS = 1500 // pegada só vale se o grid foi visto há pouco
 export const OTHER_PITCH = 0.1 // célula deste tanto maior/menor que a do vendedor guardado: outra tela (inventário)
 export const MIN_TEXTS_TO_REJECT = 3 // outro grid do jogo: tantas caixas com texto e nenhum é rótulo de caixa
+const PRICE_EDGE = 0.06 // fração da célula: a ponta da seta mais perto que isso de outra caixa não grava preço
+const PRICE_REST_MS = 250 // cursor parado na caixa por esse tempo antes de valer o preço do tooltip
 const VOTES_TO_ACCEPT = 2 // leituras iguais, em quadros diferentes, para a categoria valer
 
 type Pickup = Extract<ListenEvent, { kind: 'pickup' }>
@@ -119,16 +122,30 @@ export class Controller {
     if (!this.session.applyScan(this.plausible(r.scan), NO_LABELS, r.t, hints)) return null
     this.vote(readings, r.t)
     if (r.revealed) this.reveal(r.revealed)
-    return r.price ? this.setPrice(r.price) : null
+    return r.price ? this.setPrice(r.price, r.t) : null
   }
 
   /** Grava o preço do tooltip na caixa inteira sob o cursor do quadro; leitura nova substitui a anterior. */
-  private setPrice(p: FramePrice): PriceAssigned | null {
+  private setPrice(p: FramePrice, t: number): PriceAssigned | null {
     const box = this.session.boxAtScreen(p.x, p.y)
-    if (!box || box.clipped) return null
+    if (!box || box.clipped || this.nearOtherBox(box, p.x, p.y) || !this.cursorRestedOn(box, t)) return null
     box.price = { gross: p.gross, charged: p.charged }
     if (box.picks > 0 || box.revealedItem !== null) this.rerank(box) // antes de pegar a caixa mostra só a categoria
     return { box: { col: box.col, row: box.row, w: box.w, h: box.h, label: box.label }, gross: p.gross, charged: p.charged }
+  }
+
+  /** A ponta da seta a poucos px de outra caixa (ou de célula vazia): o jogo pode estar mostrando o tooltip dela. */
+  private nearOtherBox(box: TrackedBox, x: number, y: number): boolean {
+    const m = PRICE_EDGE * (this.session.geometry?.pitch ?? 64)
+    return [[x - m, y], [x + m, y], [x, y - m], [x, y + m]].some(([px, py]) => this.session.boxAtScreen(px, py)?.uid !== box.uid)
+  }
+
+  /** A seta esteve sobre a caixa em todos os quadros dos últimos PRICE_REST_MS: o tooltip da caixa de antes acompanha
+   * o cursor por um instante quando ele passa para a vizinha (nas gravações, preços de outra categoria caíam nela). */
+  private cursorRestedOn(box: TrackedBox, t: number): boolean {
+    const samples = this.history.between(t - PRICE_REST_MS, t)
+    if (samples.length < 2) return false
+    return samples.every((s) => !('missing' in s) && s.score >= MIN_ARROW_SCORE && this.session.boxAtScreen(s.x, s.y)?.uid === box.uid)
   }
 
   /** O preço da caixa vale se alguma pool da categoria (qualquer uma, sem categoria lida) tem esse preço nos perfis

@@ -86,8 +86,10 @@ export function exampleView(ds: Dataset): SessionView {
   }
   for (const [col, row, gross] of PRICES) {
     const spec = STOCK.find((x) => x[0] === col && x[1] === row)!
-    c.onFrame(frame(t, true, center(spec), gross))
-    t += 400
+    // o preço só vale com o cursor parado na caixa (o tooltip da caixa de antes acompanha o cursor por um instante)
+    for (const dt of [0, 100, 200]) c.onFrame(frame(t + dt, false, center(spec)))
+    c.onFrame(frame(t + 300, true, center(spec), gross))
+    t += 800
   }
   return c.view()
 }

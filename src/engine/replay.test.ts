@@ -117,17 +117,18 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const digitsPath = process.env.ABI_DIGIT_MODELS ?? 'public/data/labels/digits.json'
     const digits = existsSync(digitsPath) ? readJson<DigitModels>(digitsPath) : null
     const pipeline = new FramePipeline(MODELS ? mergeLabelModels(MODELS.split(',').map((f) => readJson<LabelModels>(f))) : null, digits)
-    const prices = { tooltips: 0, assigned: 0, invalid: 0, boxes: new Set<number>(), ms: [] as number[] }
-    const notePrice = (r: FrameResult, a: PriceAssigned | null, ms: number) => {
+    const prices = { tooltips: 0, assigned: 0, invalid: 0, boxes: new Set<number>(), ms: [] as number[], lines: [] as string[] }
+    const notePrice = (r: FrameResult, a: PriceAssigned | null) => {
       if (!r.price) return
       prices.tooltips++
-      prices.ms.push(ms)
       if (!a) return
       prices.assigned++
       const box = controller.session.boxAtScreen(r.price.x, r.price.y)
       if (box) prices.boxes.add(box.uid)
       const typeId = a.box.label !== null ? (ds.typeIds.get(a.box.label) ?? null) : null
-      if (!ds.hasPoolAt(controller.profiles(), typeId, a.gross)) prices.invalid++
+      if (ds.hasPoolAt(controller.profiles(), typeId, a.gross)) return
+      prices.invalid++
+      prices.lines.push(`  ${new Date(r.t).toISOString()} (${a.box.col}, ${a.box.row}) ${a.box.w}x${a.box.h} ${a.box.label ?? 'sem categoria'}: ${a.gross}${a.charged !== null ? `/${a.charged}` : ''} sem pool nos perfis ${controller.profiles().join(',')}`)
     }
     const picks = (LOG ? parseAppPicks(readFileSync(LOG, 'latin1')) : []).filter((p) => p.t >= frames[0].t && p.t <= frames[frames.length - 1].t)
     const counts: Record<string, number> = {}
@@ -234,11 +235,10 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         lastFrameT = frames[fi].t
         const img = decode(readFileSync(frames[fi].path), { useTArray: true, formatAsRGBA: true })
         const gray = rgbaToGray(img.data as unknown as Uint8ClampedArray, img.width, img.height)
-        const t0 = performance.now()
         const r = pipeline.process(gray, frames[fi].t, controller.hint(), { w: img.width, h: img.height, data: img.data })
-        const processMs = performance.now() - t0
         if (r.labelMs !== undefined) labelMs.push(r.labelMs)
-        notePrice(r, controller.onFrame(r), processMs)
+        if (r.priceMs !== undefined) prices.ms.push(r.priceMs)
+        notePrice(r, controller.onFrame(r))
         noteRevealed(frames[fi].t)
         snapshot(frames[fi].t)
         judgeLabels(frames[fi].t)
@@ -266,7 +266,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     prices.ms.sort((a, b) => a - b)
     const p95 = prices.ms.length ? prices.ms[Math.min(prices.ms.length - 1, Math.floor(0.95 * prices.ms.length))].toFixed(1) : '-'
     const priceSummary = digits
-      ? `preços: ${prices.assigned} gravados em ${prices.boxes.size} caixas, ${prices.invalid} fora das pools, de ${prices.tooltips} tooltips lidos (quadro com tooltip lido: p95 ${p95} ms)\n`
+      ? `preços: ${prices.assigned} gravados em ${prices.boxes.size} caixas, ${prices.invalid} fora das pools, de ${prices.tooltips} tooltips lidos (leitura do preço: p95 ${p95} ms por varredura)\n${prices.lines.map((x) => `${x}\n`).join('')}`
       : ''
     const revealedSummary = `caixas reveladas identificadas: ${revealedLines.length}\n${revealedLines.map((x) => `${x}\n`).join('')}`
     const summary = `${DIR}\n${appSummary}${liveSummary}${labelSummary}${priceSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`

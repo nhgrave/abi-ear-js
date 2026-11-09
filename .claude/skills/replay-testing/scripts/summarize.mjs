@@ -18,7 +18,7 @@ function parse(dir) {
       categories: json(/^categorias \(\d+ pegadas do log com categoria\): (\{.*\})$/m),
       live: json(/^ao vivo \(\d+ pegadas no events\.jsonl\): (\{.*\})$/m),
       prices: (() => {
-        const m = text.match(/^preços: (\d+) gravados em (\d+) caixas, (\d+) fora das pools, de (\d+) tooltips lidos \(quadro com tooltip lido: p95 ([\d.-]+) ms\)$/m)
+        const m = text.match(/^preços: (\d+) gravados em (\d+) caixas, (\d+) fora das pools, de (\d+) tooltips lidos \(leitura do preço: p95 ([\d.-]+) ms por varredura\)$/m)
         return m ? { gravados: +m[1], caixas: +m[2], 'fora das pools': +m[3], tooltips: +m[4], p95: m[5] } : null
       })(),
       revealed: (text.match(/^caixas reveladas identificadas: (\d+)\n((?:  .*\n?)*)/m) ?? [])
@@ -55,7 +55,7 @@ for (const [name, r] of now) {
   if (r.attribution) console.log(`  atribuição (contra o app desktop): ${fmt(r.attribution, A)}${delta(r.attribution, b?.attribution, A)}`)
   if (r.categories && Object.values(r.categories).some((v) => v > 0)) console.log(`  categorias (contra o app desktop): ${fmt(r.categories, C)}${delta(r.categories, b?.categories, C)}`)
   if (r.live) console.log(`  contra o ao vivo: ${fmt(r.live, L)}${delta(r.live, b?.live, L)}`)
-  if (r.prices) console.log(`  preços: ${fmt(r.prices, P)} (quadro com tooltip: p95 ${r.prices.p95} ms)${delta(r.prices, b?.prices, P)}`)
+  if (r.prices) console.log(`  preços: ${fmt(r.prices, P)} (leitura do preço: p95 ${r.prices.p95} ms)${delta(r.prices, b?.prices, P)}`)
   if (r.revealed.length && Number(r.revealed[0]) > 0) {
     const items = r.revealed[1].trim().split('\n').map((l) => l.replace(/^.*: /, ''))
     const count = new Map(); for (const it of items) count.set(it, (count.get(it) ?? 0) + 1)

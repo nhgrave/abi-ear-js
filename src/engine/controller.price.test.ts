@@ -42,6 +42,13 @@ function picked(box: BoxRect = A): Controller {
   return c
 }
 
+/** O cursor parado sobre a caixa por 300 ms e o tooltip com o preço no último quadro (o preço só vale com o cursor
+ * parado na caixa: o tooltip da caixa de antes acompanha o cursor por um instante). Devolve o que o quadro gravou. */
+function read(c: Controller, b: BoxRect, price: FramePrice, t = 2300) {
+  for (const dt of [300, 200, 100]) c.onFrame(frame(t - dt, { cursor: center(b) }))
+  return c.onFrame(frame(t, { cursor: center(b), price }))
+}
+
 const at = (b: BoxRect, gross: number, charged: number | null = null): FramePrice => ({ x: center(b)[0], y: center(b)[1], gross, charged })
 const viewOf = (c: Controller, b: BoxRect) => c.view().boxes.find((x) => x.col === b.col && x.row === b.row)!
 const names = (cs: { name: string }[] | null) => cs?.map((x) => x.name) ?? null
@@ -49,7 +56,7 @@ const names = (cs: { name: string }[] | null) => cs?.map((x) => x.name) ?? null
 describe('price of a box', () => {
   it('keeps the ranking without price and adds a second one with the pools of that price', () => {
     const c = picked()
-    const assigned = c.onFrame(frame(2300, { cursor: center(A), price: at(A, 350000, 280000) }))
+    const assigned = read(c, A, at(A, 350000, 280000))
     expect(assigned).toMatchObject({ box: { col: 0, row: 0, w: 2, h: 2, label: UMC }, gross: 350000, charged: 280000 })
     const v = viewOf(c, A)
     expect(names(v.candidates)).toEqual(['Oil Drum', 'High Energy Fuel', 'Propane Tank'])
@@ -60,27 +67,27 @@ describe('price of a box', () => {
 
   it('treats a price with no pool (the discounted one) as no price', () => {
     const c = picked()
-    c.onFrame(frame(2300, { cursor: center(A), price: at(A, 216000) }))
+    read(c, A, at(A, 216000))
     expect(viewOf(c, A)).toMatchObject({ price: null, pricedCandidates: null })
   })
 
   it('writes nothing for the cut box or with the cursor off the boxes', () => {
     const c = picked()
-    expect(c.onFrame(frame(2300, { price: at(CUT, 350000) }))).toBeNull()
-    expect(c.onFrame(frame(2700, { price: { x: GEOM.x0 + 8 * GEOM.pitch + 10, y: GEOM.y0 + 5 * GEOM.pitch, gross: 350000, charged: null } }))).toBeNull()
+    expect(read(c, CUT, at(CUT, 350000))).toBeNull()
+    expect(read(c, A, { x: GEOM.x0 + 8 * GEOM.pitch + 10, y: GEOM.y0 + 5 * GEOM.pitch, gross: 350000, charged: null }, 3000)).toBeNull()
     expect(c.view().boxes.every((b) => b.price === null)).toBe(true)
   })
 
   it('writes the price on the box under the cursor of the frame', () => {
     const c = picked(B)
-    c.onFrame(frame(2300, { cursor: center(B), price: at(B, 350000) }))
+    read(c, B, at(B, 350000))
     expect(viewOf(c, A).price).toBeNull()
     expect(viewOf(c, B).price).toEqual({ gross: 350000, charged: null })
   })
 
   it('follows the profile: no pool at that price in another map means no price, and back', () => {
     const c = picked()
-    c.onFrame(frame(2300, { cursor: center(A), price: at(A, 350000) }))
+    read(c, A, at(A, 350000))
     const noPool = [...ds.profiles.keys()].find((p) => !ds.hasPoolAt([p], ds.typeIds.get(UMC)!, 350000))!
     c.setProfile(noPool)
     expect(viewOf(c, A)).toMatchObject({ price: null, pricedCandidates: null })
@@ -94,7 +101,7 @@ describe('price of a box', () => {
     const empty = [...ds.poolPrices].find(
       (p) => ds.hasPoolAt([5], umc, p) && !ds.poolsFor(5, umc, p).some((pool) => pool.entries.some((e) => ds.items.get(e.itemId)?.soundId === 2 && ds.items.get(e.itemId)?.size.join() === '2,2')),
     )!
-    c.onFrame(frame(2300, { cursor: center(A), price: at(A, empty) }))
+    read(c, A, at(A, empty))
     expect(viewOf(c, A).pricedCandidates).toBeNull()
     expect(viewOf(c, A).candidates.length).toBe(3)
   })
@@ -108,14 +115,37 @@ describe('price of a box', () => {
       return items.length > 0 && !items.some((it) => it.size.join() === '2,2')
     })
     expect(otherSize).toBeDefined()
-    c.onFrame(frame(2300, { cursor: center(A), price: at(A, otherSize!) }))
+    read(c, A, at(A, otherSize!))
     expect(viewOf(c, A).pricedCandidates).toBeNull()
+  })
+
+  it('writes a price only with the cursor resting on the box (the tooltip of the box before lingers a moment)', () => {
+    const c = picked()
+    for (const t of [2000, 2100, 2200]) c.onFrame(frame(t, { cursor: center(A) }))
+    // o cursor acabou de chegar na B e o tooltip ainda é o da A: nada
+    expect(c.onFrame(frame(2250, { cursor: center(B), price: at(B, 70000) }))).toBeNull()
+    // parado na B: grava na B
+    expect(read(c, B, at(B, 350000), 2700)).toMatchObject({ box: { col: 2 }, gross: 350000 })
+    expect(viewOf(c, A).price).toBeNull()
+    // um quadro sem a seta no meio também não vale
+    c.onFrame(frame(3000, { cursor: center(A) }))
+    c.onFrame(frame(3100))
+    c.onFrame(frame(3200, { cursor: center(A) }))
+    expect(c.onFrame(frame(3250, { cursor: center(A), price: at(A, 350000) }))).toBeNull()
+  })
+
+  it('writes nothing with the arrow tip on the border between two boxes (the game may see the other one)', () => {
+    // gravação 2026-11-07-192442, 22:25:22: a ponta da seta 1 px dentro da caixa de baixo, o tooltip da de cima
+    const c = picked()
+    const p: [number, number] = [GEOM.x0 + 2 * GEOM.pitch + 2, GEOM.y0 + GEOM.pitch] // 2 px dentro da B, junto da A
+    for (const dt of [300, 200, 100]) c.onFrame(frame(3000 - dt, { cursor: p }))
+    expect(c.onFrame(frame(3000, { cursor: p, price: { x: p[0], y: p[1], gross: 350000, charged: null } }))).toBeNull()
   })
 
   it('shows the same view as before when no price was read', () => {
     const strip = (c: Controller) => c.view().boxes.map(({ uid: _, ...b }) => b)
     const withPrice = picked()
-    withPrice.onFrame(frame(2300, { cursor: center(A), price: at(A, 350000) }))
+    read(withPrice, A, at(A, 350000))
     // a lista sem preço (a que o grid mostra com o switch desligado) não muda com a leitura
     expect(strip(withPrice).map((b) => b.candidates)).toEqual(strip(picked()).map((b) => b.candidates))
     const v = viewOf(picked(), A)
