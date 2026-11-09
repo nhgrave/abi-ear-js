@@ -133,13 +133,20 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     item certo dá 0,74–0,92 contra todos os do mesmo tamanho; o segundo, até 0,44; caixa comum, até 0,47. Os 189
     ícones se distinguem entre si com folga de mais de 0,15 (`revealed.icons.test.ts`).
   - [ ] Usar as caixas reveladas como gabarito de itens no replay (som ouvido x item revelado).
-  - A gravação 114326 tem tooltips com o preço ("24.000" e o antigo "30.000" riscado): material para a leitura de preço.
-  - O preço da caixa diz de qual pool ela saiu: em 50 das 110 combinações de perfil e categoria há mais de um preço,
-    com raridades bem diferentes (Mystery Cargo: 0% de vermelho a 40.000, 0,1% a 70.000, 4% a 250.000). Hoje a página
-    mistura os pools pelo peso. O motor já filtra por preço (`rank(..., price, ...)`, e ignora um preço sem pool); falta
-    ler os dígitos no tooltip que `findOverlays` já acha.
-  - Gravações para isso: mouse parado sobre cada caixa antes de pegar, caixas da mesma categoria com preços
-    diferentes.
+  - [x] Preço do tooltip (v0.3, spec `docs/superpowers/specs/2026-11-08-price-filter-design.md`): o worker lê o
+    tooltip junto do cursor (só na aba Comprar) com modelos de dígito das gravações (`public/data/labels/digits.json`,
+    `build-digits.sh`); o preço bruto (o riscado) fica na caixa, e o switch "Utilizar preço para avaliar" (acima do
+    grid, sempre desligado ao abrir) troca a lista pela das pools daquele preço, na hora. Gabarito: 27 de 27 tooltips
+    certos em 4 gravações (pt com desconto de 20%, en com vírgula; a 160851 também certa fora da montagem); nas 221
+    leituras, todo bruto é preço de pool, menos um tooltip da aba Vender. Replay das 11 gravações: atribuição e categorias iguais às
+    da v0.2.5; 149 preços gravados em 90 caixas, 1 descartado (um "8000" lido errado, que não é preço de pool);
+    leitura do preço com p95 abaixo de 1 ms por varredura. O preço só vale com o cursor parado na caixa por 250 ms e a
+    ponta da seta longe da borda (o tooltip da caixa de antes acompanha o cursor por um instante: sem essa regra,
+    até 8 preços por gravação caíam na caixa vizinha).
+  - [ ] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
+    `findOverlays`: a coluna do canto direito fica apagada e a regra de tooltip cortado (`TOOLTIP_W`) não vale.
+  - [ ] Com mais de um perfil em uso, um perfil sem pool naquele preço entra com todas as pools da categoria
+    (`profilePriors`): no automático do Field Merchant (perfis 4, 5 e 10) o preço quase não reduz a lista.
 
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
   A extração reproduz a base antiga campo a campo; o que mudou é do jogo: pesos dos itens em 42 dos 82 grupos (158

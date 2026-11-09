@@ -35,6 +35,10 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 - **Caixas reveladas:** quando o jogo revela o conteúdo de caixas do vendedor (fundo da cor da raridade e a imagem do
   item), a página compara a imagem com os ícones dos itens que cabem na caixa e mostra o item com 100%, sem precisar
   pegar.
+- **Preço (opcional):** com o mouse parado sobre uma caixa no jogo, o tooltip mostra o preço; a página lê o preço
+  bruto (o riscado, quando há desconto) e guarda na caixa. Com "Utilizar preço para avaliar" ligado (fica acima do
+  grid, desligado ao abrir), a caixa com preço usa só os itens das pools daquele preço e ganha a etiqueta "350k";
+  ligar e desligar muda o grid na hora. Caixa sem preço lido continua com todas as pools.
 
 ## Requisitos
 
@@ -53,7 +57,8 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 - Os modelos de algumas categorias saíram de poucas amostras: Medical Supplies, Military Items e Uncommon Mystery
   Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo e Paper. Ainda sem modelo (ficam sem
   categoria): Rare Medical Supplies, Rare Collectibles e as larguras que não apareceram nas gravações.
-- O preço do tooltip ainda não entra na conta.
+- O preço só é lido com o mouse parado sobre a caixa por um quarto de segundo, longe da borda dela (o tooltip
+  precisa aparecer); passando rápido, a caixa fica sem preço. Tooltip muito largo encostado na borda direita da tela às vezes não é achado.
 - Pegar e devolver caixas muito rápido ainda pode atribuir a pegada à caixa vizinha. Em visitas normais, 96% das
   pegadas com som saíram certas na gravação de teste.
 - O vendedor é procurado na metade direita da tela.
