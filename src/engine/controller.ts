@@ -128,9 +128,13 @@ export class Controller {
   /** Grava o preço do tooltip na caixa inteira sob o cursor do quadro; leitura nova substitui a anterior. */
   private setPrice(p: FramePrice, t: number): PriceAssigned | null {
     const box = this.session.boxAtScreen(p.x, p.y)
+    // um número que não é preço de nenhuma pool é leitura errada: não apaga o preço bom que a caixa já tem
+    if (!this.ds.poolPrices.has(p.gross)) return null
     if (!box || box.clipped || this.nearOtherBox(box, p.x, p.y) || !this.cursorRestedOn(box, t)) return null
     box.price = { gross: p.gross, charged: p.charged }
-    if (box.picks > 0 || box.revealedItem !== null) this.rerank(box) // antes de pegar a caixa mostra só a categoria
+    // só a lista com preço: a sem preço (o grid com o switch desligado) não muda por passar o mouse; antes de pegar a
+    // caixa mostra só a categoria
+    if (box.picks > 0 || box.revealedItem !== null) this.rerankPriced(box)
     return { box: { col: box.col, row: box.row, w: box.w, h: box.h, label: box.label }, gross: p.gross, charged: p.charged }
   }
 
@@ -143,6 +147,7 @@ export class Controller {
   /** A seta esteve sobre a caixa em todos os quadros dos últimos PRICE_REST_MS: o tooltip da caixa de antes acompanha
    * o cursor por um instante quando ele passa para a vizinha (nas gravações, preços de outra categoria caíam nela). */
   private cursorRestedOn(box: TrackedBox, t: number): boolean {
+    if (t - this.session.layoutChangedAt < PRICE_REST_MS) return false // rolou ou reorganizou sob o cursor parado
     const samples = this.history.between(t - PRICE_REST_MS, t)
     if (samples.length < 2) return false
     return samples.every((s) => !('missing' in s) && s.score >= MIN_ARROW_SCORE && this.session.boxAtScreen(s.x, s.y)?.uid === box.uid)
@@ -228,24 +233,37 @@ export class Controller {
         candidates: (b.ranking?.candidates ?? []).map(candidateView),
         price: this.validPrice(b) !== null ? { gross: b.price!.gross, charged: b.price!.charged } : null,
         pricedCandidates: b.pricedRanking && this.validPrice(b) !== null ? b.pricedRanking.candidates.map(candidateView) : null,
+        pricedSizeRelaxed: b.pricedRanking?.sizeRelaxed ?? false,
       })),
     }
   }
 
   private rerank(box: TrackedBox): void {
     const item = box.revealedItem !== null ? this.ds.items.get(box.revealedItem) : undefined
-    if (item) {
-      box.ranking = { candidates: [{ item, pct: 100 }], sizeRelaxed: false } // o jogo mostrou o item: não há dúvida
-      box.pricedRanking = this.validPrice(box) !== null ? box.ranking : null
+    if (item) box.ranking = { candidates: [{ item, pct: 100 }], sizeRelaxed: false } // o jogo mostrou o item: não há dúvida
+    else box.ranking = rank(this.ds, this.profiles(), this.typeOf(box), null, box.hits(), box.size)
+    this.rerankPriced(box)
+  }
+
+  /** A lista só com as pools do preço lido; null sem preço válido ou sem item do som e do tamanho naquele preço. */
+  private rerankPriced(box: TrackedBox): void {
+    const price = this.validPrice(box)
+    if (price === null || !box.ranking) {
+      box.pricedRanking = null
       return
     }
-    const typeId = box.label !== null ? (this.ds.typeIds.get(box.label) ?? null) : null
-    box.ranking = rank(this.ds, this.profiles(), typeId, null, box.hits(), box.size)
-    const price = this.validPrice(box)
-    const priced = price !== null ? rank(this.ds, this.profiles(), typeId, price, box.hits(), box.size) : null
+    if (box.revealedItem !== null) {
+      box.pricedRanking = box.ranking // o item já é certo: o preço não muda nada
+      return
+    }
+    const priced = rank(this.ds, this.profiles(), this.typeOf(box), price, box.hits(), box.size)
     // nenhum item do som e do tamanho naquele preço (o rank trocaria por itens de outro tamanho): como sem preço
-    const usable = priced && priced.candidates.length > 0 && (!priced.sizeRelaxed || box.ranking.sizeRelaxed)
+    const usable = priced.candidates.length > 0 && (!priced.sizeRelaxed || box.ranking.sizeRelaxed)
     box.pricedRanking = usable ? priced : null
+  }
+
+  private typeOf(box: TrackedBox): number | null {
+    return box.label !== null ? (this.ds.typeIds.get(box.label) ?? null) : null
   }
 
   private rerankPicked(): void {

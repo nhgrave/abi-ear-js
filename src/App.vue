@@ -113,7 +113,7 @@ onMounted(async () => {
         <PriceBar v-if="s.view.boxes.length" v-model="usePrice" :priced="pricedCount" :total="s.view.boxes.length" :locale="locale" />
         <VendorGrid :view="s.view" :selected="selected" :use-price="usePrice" @select="(uid) => (selected = uid)" />
       </div>
-      <BoxDetails v-if="selectedBox" :box="selectedBox" :locale="locale" />
+      <BoxDetails v-if="selectedBox" :box="selectedBox" :locale="locale" :use-price="usePrice" />
       <aside v-else-if="s.view.boxes.length" class="help">
         <h2>{{ t('help.title', locale) }}</h2>
         <ul>

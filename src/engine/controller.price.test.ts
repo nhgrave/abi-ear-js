@@ -142,6 +142,41 @@ describe('price of a box', () => {
     expect(c.onFrame(frame(3000, { cursor: p, price: { x: p[0], y: p[1], gross: 350000, charged: null } }))).toBeNull()
   })
 
+  it('writes nothing right after a scroll under a still cursor (the tooltip of the box before may linger)', () => {
+    // uma coluna de caixas de tamanhos variados (a rolagem não fica ambígua): rolar 2 linhas põe outra caixa sob o
+    // cursor parado
+    const SPEC: [number, number, number, number][] = [[0, 0, 2, 2], [0, 2, 2, 1], [0, 3, 1, 2], [1, 3, 1, 2], [0, 5, 2, 2], [0, 7, 2, 1], [0, 8, 2, 2]]
+    const column = (shift: number) =>
+      SPEC.map(([col, row, w, h], i) => ({ col, row: row - shift, w, h, clipped: false, label: i % 2 ? UMC : 'Mystery Cargo' })).filter((b) => b.row >= 0)
+    const c = new Controller(ds)
+    c.setProfile(5)
+    const still: [number, number] = [GEOM.x0 + 0.5 * GEOM.pitch, GEOM.y0 + 3.5 * GEOM.pitch] // tela: coluna 0, linha 3
+    for (const t of [100, 450, 800]) c.onFrame(frame(t, { boxes: column(0), cursor: still }))
+    for (const t of [900, 1000, 1100]) c.onFrame(frame(t, { boxes: column(0), cursor: still }))
+    // rolou 2 linhas entre as varreduras; o tooltip ainda pode ser o da caixa de antes
+    const p = { x: still[0], y: still[1], gross: 70000, charged: null }
+    expect(c.onFrame(frame(1150, { boxes: column(2), cursor: still, price: p }))).toBeNull()
+    expect(c.session.rowOffset).toBe(2)
+    // parado depois da rolagem: grava na caixa que está sob o cursor agora
+    for (const t of [1250, 1350]) c.onFrame(frame(t, { boxes: column(2), cursor: still }))
+    expect(c.onFrame(frame(1500, { boxes: column(2), cursor: still, price: p }))?.box.row).toBe(5)
+  })
+
+  it('keeps a good price when a later read is not a pool price at all (a misread "8000")', () => {
+    const c = picked()
+    read(c, A, at(A, 350000))
+    expect(read(c, A, at(A, 8000), 3000)).toBeNull()
+    expect(viewOf(c, A).price).toEqual({ gross: 350000, charged: null })
+  })
+
+  it('reading a price leaves the ranking without price untouched (the switch-off grid)', () => {
+    const c = picked()
+    const box = c.session.boxAtScreen(...center(A))!
+    const before = box.ranking
+    read(c, A, at(A, 350000))
+    expect(box.ranking).toBe(before)
+  })
+
   it('shows the same view as before when no price was read', () => {
     const strip = (c: Controller) => c.view().boxes.map(({ uid: _, ...b }) => b)
     const withPrice = picked()

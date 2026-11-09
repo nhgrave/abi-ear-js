@@ -1,5 +1,5 @@
 /** Como cada caixa aparece no grid espelhado (spec 8.6). */
-import type { BoxView } from '../engine/view'
+import type { BoxView, CandidateView } from '../engine/view'
 
 /** Cores de raridade do jogo, as mesmas do app desktop. A base do Merchant não tem itens de raridade 2 (verde). */
 export const RARITY_COLORS: Record<number, string> = { 1: '#9e9e9e', 3: '#2196f3', 4: '#9c27b0', 5: '#ffb300', 6: '#e53935' }
@@ -23,11 +23,17 @@ export function priceTag(gross: number): string {
 
 const color = (rarity: number) => RARITY_COLORS[rarity] ?? UNKNOWN_RARITY
 
+/** A lista de itens que a página mostra para a caixa, no grid e no painel: com o switch "usar preço" ligado e preço
+ * lido, a das pools daquele preço (com a nota de tamanho dela); senão, a de sempre. */
+export function shownList(b: BoxView, usePrice: boolean): { candidates: CandidateView[]; sizeRelaxed: boolean } {
+  return usePrice && b.pricedCandidates ? { candidates: b.pricedCandidates, sizeRelaxed: b.pricedSizeRelaxed } : { candidates: b.candidates, sizeRelaxed: b.sizeRelaxed }
+}
+
 /** Como a caixa aparece no grid. `usePrice`: o switch "Utilizar preço para avaliar"; ligado, a caixa com preço lido
  * mostra os itens só das pools daquele preço e a etiqueta do preço. */
 export function boxDisplay(b: BoxView, usePrice = false): BoxDisplay {
   const tag = usePrice && b.price ? priceTag(b.price.gross) : null
-  const candidates = usePrice && b.pricedCandidates ? b.pricedCandidates : b.candidates
+  const { candidates } = shownList(b, usePrice)
   // o tamanho já está no desenho do grid; antes de pegar, a categoria lida é o que diz mais
   // a caixa revelada pelo jogo já tem o item: aparece como uma caixa pega
   if (b.picks === 0 && !b.revealed) return { text: b.label ?? '', pct: null, count: 0, color: null, edge: null, icon: null, hint: true, priceTag: tag }

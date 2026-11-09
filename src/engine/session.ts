@@ -139,6 +139,10 @@ function sameSizes(a: readonly BoxRect[], b: readonly BoxRect[]): boolean {
 export class VendorSession {
   boxes = new Map<string, TrackedBox>()
   rowOffset = 0 // linha de conteúdo exibida na linha 0 da tela
+  /** Quando o que está sob cada ponto da tela mudou por último (rolagem, estoque reorganizado, vendedor reaberto): o
+   * cursor parado não diz nada sobre a caixa sob ele antes disso. */
+  layoutChangedAt = -Infinity
+  private layoutDirty = false
   geometry: GridGeometry | null = null
   lastSeen: number | null = null
   private prevScan: GridScan | null = null
@@ -253,6 +257,7 @@ export class VendorSession {
     if (off === null) return false
     this.rowOffset = off
     this.prevScan = null // a rolagem desde o último scan não conta: o encaixe já deu a posição
+    this.layoutDirty = true
     return true
   }
 
@@ -327,10 +332,15 @@ export class VendorSession {
       }
     }
     this.pendingGeometry = null
+    const offsetBefore = this.rowOffset
     if (this.prevScan !== null) {
       const k = estimateRowShift(this.prevScan.boxes, scan.boxes)
       if (k !== null) this.rowOffset -= k
       else this.relocate(scan, this.prevScan)
+    }
+    if (this.rowOffset !== offsetBefore || this.layoutDirty) {
+      this.layoutChangedAt = nowMs
+      this.layoutDirty = false
     }
     this.prevScan = scan
     this.geometry = scan.geometry
@@ -367,6 +377,7 @@ export class VendorSession {
       }
       this.pendingLayout = null
       this.realign(scan, labels, nowMs, hints)
+      this.layoutChangedAt = nowMs
       return true
     }
     this.pendingLayout = null
