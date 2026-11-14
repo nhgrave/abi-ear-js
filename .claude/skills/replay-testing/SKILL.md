@@ -56,7 +56,7 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
   icon. Only 2026-11-07-160851 and 2026-11-14-002830 (Ni-Cd Battery Pack, Space Lab Toybox) have them; any identification elsewhere is a false positive. 2026-11-08-155416 has
   *quality* reveals ("Qualidade ... revelada": rarity background, generic crate, no item picture): 0 expected there.
 - `preços: N gravados em M caixas, K fora das pools, de T tooltips lidos`: T = frames whose tooltip next to the
-  cursor gave a price (Purchase tab only), N = prices written on a box, K = written prices with no pool for that
+  cursor gave a price (Purchase tab only), N = prices written on a box (once per box per scan), K = written prices with no pool for that
   box's category in the profiles in use (look at the frame when not 0). `leitura do preço: p95` is the time of
   finding and reading the tooltip in each scan (~0.2–0.5 ms per tooltip measured on 155416).
 - `pegadas confirmadas pela caixa levantada: N`: near-misses (score 0.5–0.7) that became pickups because the box under

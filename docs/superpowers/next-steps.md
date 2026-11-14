@@ -168,7 +168,10 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     a sessão espera confirmar um estoque reorganizado. Replay: caixas com preço de 7→14, 6→19, 7→19, 10→20, 10→25, 6→13 e 10→17 nas
     gravações com tooltip, nenhum preço fora das pools (eram 6 só com a procura em todo quadro); atribuição e
     categorias iguais. Resta: tooltip atrasado com a seta sobre o nome (título não lido; 1 caso na 125832) e as
-    categorias sem modelo de título (en: Military Items, Uncommon Military Items, Rare Mystery Cargo, Collectibles...).
+    categorias sem modelo de título (en: Military Items, Uncommon Military Items, Building Materials, Household Items,
+    Collectibles...; o modelo só aprende com o cursor parado 300 ms na caixa e o tooltip à mostra: em visitas com o
+    mouse rápido, como a 174310, quase nada entra). Os preços lidos entre duas varreduras saem como um evento por caixa
+    (eram até 4 iguais no `events.jsonl`).
   - [x] Compra que mantém o desenho do grid (015044, 04:52:42): as 2x2 andaram para trás no mesmo lugar, só com outro
     rótulo, e a 2x3 estava sob o tooltip; a sessão aplicava aos pedaços e perdia pegadas e preços. Agora uma caixa no
     mesmo lugar e tamanho com outro rótulo lido conta como conflito, e com a reorganização pendente a leitura com algo

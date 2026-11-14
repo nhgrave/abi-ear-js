@@ -155,7 +155,16 @@ export class Controller {
     if (r.revealed) this.reveal(r.revealed)
     // os preços lidos desde a varredura anterior valem se esta não viu o arranjo mudar
     const reads = [...(this.session.layoutChangedAt === changedBefore ? held : []), ...(r.price ? [{ p: r.price, t: r.t }] : [])]
-    return reads.flatMap((h) => this.setPrice(h.p, h.t) ?? [])
+    // os quadros desde a varredura anterior costumam ler o mesmo tooltip: um evento por caixa, com o preço que ficou nela
+    const byBox = new Map<string, PriceAssigned>()
+    for (const h of reads) {
+      const a = this.setPrice(h.p, h.t)
+      if (!a) continue
+      const key = cellKey(a.box.col, a.box.row)
+      byBox.delete(key)
+      byBox.set(key, a)
+    }
+    return [...byBox.values()]
   }
 
   /** Grava o preço do tooltip na caixa inteira sob o cursor do quadro; leitura nova substitui a anterior. */

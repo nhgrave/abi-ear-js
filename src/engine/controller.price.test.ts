@@ -145,6 +145,17 @@ describe('price of a box', () => {
     expect(viewOf(c, B).price).toEqual({ gross: 350000, charged: null })
   })
 
+  it('reports once the same price read in several frames between the scans (one event per box and price)', () => {
+    const c = picked()
+    for (const dt of [300, 200, 100]) c.onFrame(frame(2300 - dt, { cursor: center(B) }))
+    for (const t of [2300, 2333, 2366]) {
+      c.onFrame({ t, cursor: { t, x: center(B)[0], y: center(B)[1], score: 0.95 }, scan: undefined, mean: 40, labels: [], price: at(B, 350000) })
+    }
+    const out = c.onFrame(frame(2400, { cursor: center(B), price: at(B, 350000) }))
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ box: { col: B.col, row: B.row }, gross: 350000 })
+  })
+
   it('drops a price read between the scans when the next scan sees the stock moved (scroll or purchase in between)', () => {
     const c = picked()
     for (const dt of [300, 200, 100]) c.onFrame(frame(2300 - dt, { cursor: center(B) }))
