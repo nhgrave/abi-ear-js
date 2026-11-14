@@ -55,7 +55,7 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
   Suprimentos Médicos Raros (ficam sem categoria). Em outro idioma, a página funciona sem categoria, e o mapa e o
   modo são escolhidos à mão (ou "Todos os mapas").
 - Os modelos de algumas categorias saíram de poucas amostras: Medical Supplies, Military Items e Uncommon Mystery
-  Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo e Paper. Ainda sem modelo (ficam sem
+  Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo de 2 de largura e Paper. Ainda sem modelo (ficam sem
   categoria): Rare Medical Supplies, Rare Collectibles e as larguras que não apareceram nas gravações.
 - O preço só é lido com o mouse parado sobre a caixa por um quarto de segundo, longe da borda dela (o tooltip
   precisa aparecer); passando rápido, a caixa fica sem preço. Tooltip muito largo encostado na borda direita da tela às vezes não é achado.

@@ -22,7 +22,7 @@ Para validar os modelos que saíram de uma só gravação (2026-11-02-185459) e 
   Collectibles, Rare Mystery Cargo, Uncommon Mystery Cargo de largura 1.
 - Sem modelo nenhum: Medical Supplies, Rare Medical Supplies, Rare Collectibles, Uncommon Military Items.
 - Larguras sem modelo: Uncommon Mystery Cargo de 3 de largura, e outras que aparecerem (Collectibles de 2, Rare Mystery
-  Cargo de 1 e de 3...).
+  Cargo de 1...). Rare Mystery Cargo de 3 de largura: feito com a 2026-11-14-002830 (inglês).
 - Como: gravar só com a página (sem o app desktop), pegar caixas de várias categorias, depois reconstruir os modelos
   com todas as gravações e rodar o replay deixando cada gravação de fora (comandos no README, seção
   Desenvolvimento, e no adendo da spec `specs/2026-11-02-v0.2-labels-design.md`). Critério: zero categorias erradas.
