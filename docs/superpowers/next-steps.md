@@ -94,7 +94,24 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     Cargo.
 
 - Atribuição no pega e devolve rápido: na gravação 185459 ainda saem 6 caixas erradas (critério da v0.1).
-- Área vermelha da caixa levantada (quando o jogador pega) como confirmação da atribuição.
+- [x] Área vermelha da caixa levantada (quando o jogador pega) como confirmação da pegada: um som entre 0,5 e 0,7
+  vira pegada se a caixa sob o cursor piscar vermelha perto dele e não estiver vermelha o tempo todo
+  (`vision/lifted.ts`, `Controller.confirmLifted`). O vermelho aparece de 0 a 290 ms antes do instante do som, por
+  ~100 ms quando a caixa é pega e devolvida rápido (a 10 quadros por segundo, cerca de metade dos lampejos cai entre
+  dois quadros analisados).
+- [x] Ruído contínuo no áudio (gravações 2026-11-13-202426 e 204232): um chiado em 3,5–5,2 kHz, ~15 dB acima do fundo
+  das outras gravações, deixava os sons de pegar em ~0,75 (eram ~0,93) e 34 pegadas reais abaixo do limite. A escuta
+  agora pesa cada faixa de 100 Hz pelo piso de ruído dos últimos 10 s (`audio/noise.ts`, pré-branqueamento); sem
+  chiado, as notas não mudam. Origem do chiado ainda não identificada.
+- Chuva no mapa (gravação 2026-11-13-213119, o autor confirmou que é chuva e que o jogo não deixa baixar): o ruído
+  cobre toda a banda de 1,2–8 kHz, 9 a 16 dB acima do fundo normal, então o pré-branqueamento quase não ajuda. Só
+  chuva, nenhum trecho sem pegada passou de 0,45. No replay, das 24 caixas que o autor levantou, 20 ficavam sem pegada
+  só com o pré-branqueamento e 8 com a confirmação pela caixa levantada a partir de 0,5 (ao vivo, com 0,55, ~15 de 24
+  tiveram pegada). Testado e descartado: subtração espectral (Wiener) antes da NCC baixa as notas (o ruído fica na
+  fase); nota compensada pela energia do ruído na janela leva trechos só de chuva a ~0,72.
+  - [ ] As 8 caixas que sobram: som abaixo de 0,5 ou lampejo vermelho entre dois quadros. Ideias: conferir o vermelho
+    em mais quadros perto de um som (o worker lê a cada 100 ms); aceitar 0,45 com vermelho se o som identificado
+    for consistente com outras pegadas da mesma caixa.
 - Botão de diagnóstico local.
 - `getImageData` de cerca de 4 MB por quadro no worker de visão (a metade direita, desde a v0.2.2).
 - v0.3: preço do tooltip e rótulos em português (o autor troca o idioma do jogo para os testes locais).

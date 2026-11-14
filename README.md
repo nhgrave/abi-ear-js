@@ -51,8 +51,8 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 
 ## Limitações
 
-- Lê o jogo em **inglês** e em **português**. Em português ainda faltam Colecionáveis Incomuns, Itens Militares de 2
-  de largura e Suprimentos Médicos Raros (ficam sem categoria). Em outro idioma, a página funciona sem categoria, e o mapa e o
+- Lê o jogo em **inglês** e em **português**. Em português ainda faltam Itens Militares de 2 de largura e
+  Suprimentos Médicos Raros (ficam sem categoria). Em outro idioma, a página funciona sem categoria, e o mapa e o
   modo são escolhidos à mão (ou "Todos os mapas").
 - Os modelos de algumas categorias saíram de poucas amostras: Medical Supplies, Military Items e Uncommon Mystery
   Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo e Paper. Ainda sem modelo (ficam sem
@@ -62,6 +62,10 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 - Pegar e devolver caixas muito rápido ainda pode atribuir a pegada à caixa vizinha. Em visitas normais, 96% das
   pegadas com som saíram certas na gravação de teste.
 - O vendedor é procurado na metade direita da tela.
+- Ruído no som do jogo, como chuva no mapa ou um chiado, deixa os sons de pegar menos parecidos com os de referência. A
+  escuta pesa as frequências pelo ruído de fundo, e um som abaixo do limite ainda vale quando a caixa sob o cursor fica
+  vermelha ao ser pega. Com chuva forte, uma parte das caixas ainda fica sem pegada: pegue de novo as que ficarem sem
+  itens.
 
 ## Desenvolvimento
 
@@ -93,6 +97,9 @@ só se `ABI_APP_LOG` for passado (o critério estrito vale só com o log do app)
 ABI_REPLAY=<pasta da gravação> [ABI_APP_LOG=<abi-ear.log>] ABI_LABEL_MODELS=public/data/labels/en.json,public/data/labels/pt.json \
   ABI_REPLAY_OUT=replay.txt npx vitest run src/engine/replay.test.ts
 ```
+
+`ABI_REPLAY_WHITEN=0` desliga os pesos do ruído de fundo na escuta e `ABI_REPLAY_LIFTED=0` desliga a confirmação de
+pegadas pela caixa levantada (para comparar uma rodada sem elas).
 
 Os modelos de rótulo saem das gravações, um arquivo por idioma do jogo (`public/data/labels/en.json` e `pt.json`),
 e a página lê com os dois juntos. A categoria certa de cada amostra vem do `labels-truth.json` da pasta da gravação:
