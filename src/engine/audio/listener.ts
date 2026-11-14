@@ -1,6 +1,7 @@
 import type { SoundHit } from '../candidates'
 import { SAMPLE_RATE } from './filter'
 import type { SoundMatcher } from './matcher'
+import { NoiseTracker } from './noise'
 
 export const LISTEN_WINDOW_S = 0.5 // cabe a referência (0,3 s) com folga para o início do som cair dentro
 export const LISTEN_HOP_S = 0.1
@@ -12,9 +13,11 @@ export const CLIP_BEFORE_S = 0.1
 export const CLIP_AFTER_S = 0.7
 
 const BUFFER_S = 3
+export const WEIGHTS_EVERY_HOPS = 10 // o piso de ruído muda devagar: refaz os pesos a cada 1 s
 
 export type ListenEvent =
-  | { kind: 'pickup'; t: number; soundId: number; score: number; hits: SoundHit[] }
+  /** `lifted`: um near-miss que a caixa levantada (vermelha) confirmou como pegada (`Controller.confirmLifted`). */
+  | { kind: 'pickup'; t: number; soundId: number; score: number; hits: SoundHit[]; lifted?: true }
   | { kind: 'near-miss'; t: number; soundId: number; score: number }
 
 type Pending = { index: number; t: number; soundId: number; score: number } // index: amostra absoluta do início do som
@@ -29,8 +32,17 @@ export class Listener {
   private lastMs: number | null = null
   private lastMissMs: number | null = null
   private pending: Pending[] = []
+  private noise: NoiseTracker | null
+  private hops = 0
 
-  constructor(private matcher: SoundMatcher) {}
+  /** `whiten`: pesa as faixas pelo ruído de fundo (`noise.ts`); desligado, é a NCC do Python. */
+  constructor(
+    private matcher: SoundMatcher,
+    { whiten = true }: { whiten?: boolean } = {},
+  ) {
+    this.noise = whiten ? new NoiseTracker() : null
+    if (!whiten) matcher.setWeights(null)
+  }
 
   /** `samples` começa em `tStartMs` (ms, mesma base de tempo dos quadros). */
   push(samples: Float32Array, tStartMs: number): ListenEvent[] {
@@ -51,6 +63,10 @@ export class Listener {
       const end = this.nextEnd
       this.nextEnd += hop
       if (end - win < oldest) continue // a janela já saiu do buffer (bloco enorme)
+      if (this.noise) {
+        this.noise.addHop(this.slice(end - hop, end))
+        if (++this.hops % WEIGHTS_EVERY_HOPS === 0) this.matcher.setWeights(this.noise.weights())
+      }
       this.feedWindow(end - win, end, events)
     }
     this.flushPending(events)
