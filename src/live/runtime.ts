@@ -234,6 +234,7 @@ export function createRuntime() {
           if (ev.kind === 'near-miss') {
             nearMisses = [...nearMisses.filter((t) => ev.t - t <= 60_000), ev.t]
             events.emit({ type: 'near-miss', t: performance.timeOrigin + ev.t, sound: soundName(ev.soundId), score: ev.score })
+            controller!.onNearMiss(ev)
           } else {
             scores = [...scores.slice(-9), ev.score]
             onPickupOutcome(controller!.onPickup(ev))
@@ -272,6 +273,7 @@ export function createRuntime() {
         const r = e.data.result
         const priced = controller!.onFrame(r)
         if (priced) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
+        for (const out of controller!.confirmLifted(r.t)) onPickupOutcome(out)
         lastFrameMs = r.t
         means.push([r.t, r.mean])
         const [w, h] = e.data.size

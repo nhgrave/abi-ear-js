@@ -7,6 +7,7 @@ import { readLabels, type LabelModels } from './vision/label-reader'
 import { vendorTab, type Rgba, type VendorTab } from './vision/vendor-tab'
 import { revealedBoxes, type RevealedBox } from './vision/revealed'
 import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
+import { redCells } from './vision/lifted'
 
 export const SCAN_INTERVAL_MS = 350 // o mesmo intervalo de varredura do app desktop
 
@@ -28,6 +29,8 @@ export type FrameResult = {
   /** Preço do tooltip junto do cursor (aba Purchase); `x, y` é o cursor do quadro, sobre a caixa do tooltip. */
   price?: FramePrice
   priceMs?: number // tempo da procura e leitura do preço neste quadro (medido no replay)
+  /** Centros das células vermelhas do grid (caixa levantada), em todo quadro com grid conhecido e cores; ausente sem. */
+  red?: [number, number][]
 }
 
 export type FramePrice = { x: number; y: number; gross: number; charged: number | null }
@@ -95,6 +98,8 @@ export class FramePipeline {
       price = framePrice(gray, found, tab, cursor, this.digits)
       priceMs = performance.now() - t0
     }
+    const grid = this.lastGrid ?? hint
+    const red = grid && rgba ? redCells(rgba, grid) : undefined
     // média só da metade direita, a que o worker lê (e onde fica o vendedor)
     return {
       t,
@@ -107,6 +112,7 @@ export class FramePipeline {
       ...(revealed.length > 0 && { revealed }),
       ...(price && { price }),
       ...(priceMs !== undefined && { priceMs }),
+      ...(red && { red }),
     }
   }
 }

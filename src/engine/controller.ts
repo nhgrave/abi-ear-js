@@ -20,8 +20,18 @@ export const MIN_TEXTS_TO_REJECT = 3 // outro grid do jogo: tantas caixas com te
 const PRICE_EDGE = 0.06 // fração da célula: a ponta da seta mais perto que isso de outra caixa não grava preço
 const PRICE_REST_MS = 250 // cursor parado na caixa por esse tempo antes de valer o preço do tooltip
 const VOTES_TO_ACCEPT = 2 // leituras iguais, em quadros diferentes, para a categoria valer
+// Pegada confirmada pela caixa levantada: com chiado ou chuva no áudio (gravações 2026-11-13-202426 e 213119), sons de
+// pegar reais ficavam em 0,50–0,69; a caixa sob o cursor fica vermelha de 0 a 290 ms antes do instante do som. Só
+// com chuva, nenhum trecho sem pegada passou de 0,45 na 213119.
+export const LIFT_MIN_SCORE = 0.5
+export const LIFT_WINDOW_MS: [before: number, after: number] = [400, 200] // vermelho na caixa entre t − 400 e t + 200
+export const LIFT_CLEAR_MS = 1200 // e algum quadro sem vermelho nela entre t − 1200 e t − 400 (não é fundo vermelho)
+export const LIFT_DECIDE_MS = 1000 // decide depois disso: a pegada do mesmo som (emitida ~0,7 s depois) já chegou
+export const LIFT_SAME_SOUND_MS = 400 // near-miss tão perto de uma pegada é o mesmo som
+const LIFT_KEEP_MS = 3000
 
 type Pickup = Extract<ListenEvent, { kind: 'pickup' }>
+type NearMiss = Extract<ListenEvent, { kind: 'near-miss' }>
 export type PickupOutcome =
   | { kind: 'assigned'; uid: number; event: Pickup }
   | { kind: 'unassigned'; reason: Extract<Attribution, { kind: 'none' }>['reason'] | 'no-vendor'; event: Pickup }
@@ -51,6 +61,9 @@ export class Controller {
   icons: IconLookup | null = null
   private history = new CursorHistory()
   private votes = new Map<number, { label: string; n: number }>() // uid da caixa -> leitura e quantas vezes seguidas
+  private reds: { t: number; points: [number, number][] }[] = [] // células vermelhas dos últimos quadros
+  private misses: NearMiss[] = [] // near-misses esperando a confirmação pela caixa levantada
+  private pickupTimes: number[] = []
   private sizes: [number, number][]
 
   constructor(public ds: Dataset) {
@@ -94,6 +107,10 @@ export class Controller {
 
   /** Um quadro analisado. Devolve o preço gravado numa caixa neste quadro (para o evento da gravação), ou null. */
   onFrame(r: FrameResult): PriceAssigned | null {
+    if (r.red) {
+      this.reds.push({ t: r.t, points: r.red })
+      while (this.reds.length && r.t - this.reds[0]!.t > LIFT_KEEP_MS) this.reds.shift()
+    }
     if (r.cursor) {
       this.history.add(r.cursor)
       this.lastArrowMs = r.t
@@ -202,7 +219,35 @@ export class Controller {
     return any.length ? any : [...this.ds.items.keys()].filter(fits)
   }
 
+  /** Som de pegar abaixo do limite: vira pegada se a caixa sob o cursor ficar vermelha (`confirmLifted`). */
+  onNearMiss(e: NearMiss): void {
+    if (e.score >= LIFT_MIN_SCORE) this.misses.push(e)
+  }
+
+  /** Decide os near-misses com LIFT_DECIDE_MS de quadros depois deles (`now`: o tempo do quadro mais novo). Devolve as
+   * pegadas confirmadas: a caixa da atribuição piscou vermelha perto do som e não estava vermelha o tempo todo. */
+  confirmLifted(now: number): PickupOutcome[] {
+    const out: PickupOutcome[] = []
+    while (this.misses.length && this.misses[0]!.t + LIFT_DECIDE_MS <= now) {
+      const m = this.misses.shift()!
+      if (this.pickupTimes.some((t) => Math.abs(t - m.t) < LIFT_SAME_SOUND_MS)) continue
+      const seen = this.session.lastSeen
+      if (seen === null || m.t - seen > MAX_LAYOUT_AGE_MS) continue
+      const a = attribute(this.history, m.t, (x, y) => this.session.boxAtScreen(x, y))
+      if (a.kind !== 'box') continue
+      const inBox = (f: { points: [number, number][] }) => f.points.some(([x, y]) => this.session.boxAtScreen(x, y)?.uid === a.uid)
+      const near = this.reds.filter((f) => f.t >= m.t - LIFT_WINDOW_MS[0] && f.t <= m.t + LIFT_WINDOW_MS[1])
+      const before = this.reds.filter((f) => f.t >= m.t - LIFT_CLEAR_MS && f.t < m.t - LIFT_WINDOW_MS[0])
+      if (!near.some(inBox) || !before.some((f) => !inBox(f))) continue
+      const score = m.score
+      out.push(this.onPickup({ kind: 'pickup', t: m.t, soundId: m.soundId, score, hits: [{ soundId: m.soundId, score }], lifted: true }))
+    }
+    return out
+  }
+
   onPickup(e: Pickup): PickupOutcome {
+    this.pickupTimes.push(e.t)
+    while (this.pickupTimes.length && e.t - this.pickupTimes[0]! > LIFT_KEEP_MS) this.pickupTimes.shift()
     const seen = this.session.lastSeen
     if (seen === null || e.t - seen > MAX_LAYOUT_AGE_MS) return { kind: 'unassigned', reason: 'no-vendor', event: e }
     const a = attribute(this.history, e.t, (x, y) => this.session.boxAtScreen(x, y))
