@@ -14,6 +14,7 @@ export const PHASE_TOL = 0.15 // grid deslocado mais que esta fração de célul
 export const PITCH_TOL = 0.1 // célula com tamanho diferente deste tanto: leitura errada (ex.: meia célula na rolagem)
 export const RESTORE_WINDOW_MS = 60000 // caixa removida com resultado: volta a ele se reaparecer igual no mesmo lugar
 export const REFLOW_MIN_CONFLICTS = 2 // caixas vistas sobre caixas guardadas diferentes: o estoque se reorganizou
+export const REFLOW_HOLD_MS = 3000 // espera máxima por uma leitura limpa da reorganização
 export const REFLOW_MAX_SIZE_CHANGE = 0.2 // o estoque é ordenado por tamanho: rolar muda os tamanhos à vista, uma
 // compra quase não (até 2 caixas ou esta fração delas)
 export const SUSPECT_MAX_MS = 8000 // leitura com forma suspeita (item levantado, tooltip) que dura isto passa a valer
@@ -149,6 +150,8 @@ export class VendorSession {
   private pendingGeometry: GridGeometry | null = null // grid fora do reticulado aguardando confirmação
   private removed = new Map<string, [number, TrackedBox]>() // chave -> (quando, caixa)
   private pendingLayout: string | null = null // reorganização aguardando confirmação
+  private reflowPending = false // a última varredura viu outro arranjo e espera confirmar a reorganização
+  private reflowSince = 0 // desde quando a reorganização espera confirmação
   private suspects = new Map<string, number>() // forma suspeita "c,r,w,h" (conteúdo) -> desde quando aparece
 
   // ----- consultas
@@ -157,6 +160,12 @@ export class VendorSession {
   visibleRows(): [number, number] {
     const rows = this.geometry ? this.geometry.rows : 0
     return [this.rowOffset, this.rowOffset + rows]
+  }
+
+  /** false enquanto a tela mostra um arranjo que a sessão ainda não aceitou (reorganização do estoque ou grid fora do
+   * lugar aguardando confirmação): as caixas guardadas não são as da tela. */
+  get settled(): boolean {
+    return !this.reflowPending && this.pendingGeometry === null
   }
 
   rowExtent(): [number, number] {
@@ -363,8 +372,12 @@ export class VendorSession {
       if (visible.length === cells.size && !intersects(cells, uncertain)) inView.set(k, b)
       else if (!b.clipped && visible.length > 0 && !visible.some((key) => uncertain.has(key))) partlyInView.set(k, b)
     }
-    const conflicts = this.conflicts(scan, inView, nowMs)
-    if (conflicts >= REFLOW_MIN_CONFLICTS) {
+    const conflicts = this.conflicts(scan, inView, nowMs, hints)
+    // com uma reorganização já vista, a leitura com algo coberto (tooltip) que ainda mostra caixa fora do lugar também
+    // espera: aplicada, ela refaria aos pedaços só as caixas à mostra, sem os dados das que vieram de outro lugar
+    // (gravação 2026-11-14-015044). Por no máximo REFLOW_HOLD_MS: uma leitura limpa pode não vir (cursor parado)
+    const hold = this.reflowPending && scan.uncertain.size > 0 && conflicts > 0 && nowMs - this.reflowSince < REFLOW_HOLD_MS
+    if (conflicts >= REFLOW_MIN_CONFLICTS || hold) {
       // alguém comprou uma caixa e o vendedor reempacotou o estoque. Só se refaz com uma leitura
       // limpa (sem tooltip escondendo caixas) e confirmada pela seguinte
       const layout = scan.boxes
@@ -373,14 +386,18 @@ export class VendorSession {
         .join(';')
       if (scan.uncertain.size > 0 || layout !== this.pendingLayout) {
         this.pendingLayout = scan.uncertain.size > 0 ? null : layout
+        if (!this.reflowPending) this.reflowSince = nowMs
+        this.reflowPending = true
         return false
       }
       this.pendingLayout = null
+      this.reflowPending = false
       this.realign(scan, labels, nowMs, hints)
       this.layoutChangedAt = nowMs
       return true
     }
     this.pendingLayout = null
+    this.reflowPending = false
     for (const b of this.boxes.values()) {
       if (intersects(b.cells(), uncertain)) b.seenAt = nowMs // coberta (tooltip, arrasto) conta como vista: não perde a tolerância
     }
@@ -531,16 +548,22 @@ export class VendorSession {
     return { ...scan, boxes: scan.boxes.filter((b) => !drop.has(b)), uncertain }
   }
 
-  /** Caixas inteiras do scan que caem sobre caixas guardadas de outra forma ou em outro lugar. A caixa que volta igual
-   * ao lugar de onde saiu há pouco não conta: é a leitura errada (tooltip, arrasto) se desfazendo, não uma compra. */
-  private conflicts(scan: GridScan, inView: ReadonlyMap<string, TrackedBox>, nowMs: number): number {
+  /** Caixas inteiras do scan que caem sobre caixas guardadas de outra forma ou em outro lugar, ou que estão no lugar e
+   * no tamanho de uma guardada com o rótulo lido agora diferente do dela (depois de uma compra, as caixas do mesmo
+   * tamanho andam para trás e o desenho do grid pode não mudar). A caixa que volta igual ao lugar de onde saiu há pouco
+   * não conta: é a leitura errada (tooltip, arrasto) se desfazendo, não uma compra. */
+  private conflicts(scan: GridScan, inView: ReadonlyMap<string, TrackedBox>, nowMs: number, hints: Labels): number {
     const off = this.rowOffset
     const stored = [...inView.values()].filter((b) => !b.clipped).map((b) => b.cells())
     let n = 0
     for (const rect of scan.boxes) {
       if (rect.clipped) continue
       const old = inView.get(cellKey(rect.col, rect.row + off))
-      if (old !== undefined && old.w === rect.w && old.h === rect.h) continue
+      if (old !== undefined && old.w === rect.w && old.h === rect.h) {
+        const seen = hints.get(cellKey(rect.col, rect.row)) ?? null
+        if (seen !== null && old.label !== null && seen !== old.label) n++
+        continue
+      }
       if (this.restorable({ key: cellKey(rect.col, rect.row + off), w: rect.w, h: rect.h, clipped: false, label: null }, nowMs)) continue
       const cells = new Set(boxCells(rect).map(([c, r]) => cellKey(c, r + off)))
       if (stored.some((s) => intersects(s, cells))) n++
