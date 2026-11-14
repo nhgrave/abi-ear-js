@@ -61,6 +61,12 @@ describe('vendorTab', () => {
     const g = { ...G, y0: 150 }
     expect(vendorTab(image((x, y) => (y >= 119 && y < 147 && x >= g.x0 + 35 && x < mid ? TAB : null)), g)).toBe('purchase')
   })
+
+  it('finds the bar with a chat line under it and the first row scrolled out (recording 2026-11-14-015044)', () => {
+    // a linha "<jogador> spent N Koen..." empurra o grid ~36 px para baixo, e a rolagem esconde quase toda a primeira
+    // linha: o grid lido começa na primeira linha inteira, até ~2,6 células abaixo da barra
+    expect(vendorTab(image(bar('left')), { ...G, y0: 190 + 36 + 60 })).toBe('purchase')
+  })
 })
 
 describe('right half only', () => {
