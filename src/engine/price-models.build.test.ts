@@ -56,7 +56,11 @@ describe.skipIf(!DIRS || !OUT)('digit models from recordings', () => {
       minScore: Number(process.env.ABI_PRICE_MIN_SCORE ?? 0.7),
       margin: Number(process.env.ABI_PRICE_MARGIN ?? 0.1),
     })
-    const json = JSON.stringify(models)
+    // os modelos do nome do tooltip (title-models.build.test.ts) moram no mesmo arquivo: ficam
+    // (só com o mesmo nível de texto: as assinaturas dos nomes dependem dele)
+    const before = existsSync(OUT!) ? (JSON.parse(readFileSync(OUT!, 'utf8')) as { textLevel?: number; titles?: unknown }) : null
+    const titles = before?.textLevel === models.textLevel ? before.titles : undefined
+    const json = JSON.stringify(titles !== undefined ? { ...models, titles } : models)
     writeFileSync(OUT!, json)
     const count = (d: number) => samples.filter((s) => s.digit === d).length
     const summary = [

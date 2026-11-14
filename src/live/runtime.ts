@@ -271,8 +271,7 @@ export function createRuntime() {
         busy = false
         if (token !== session || e.data.type !== 'result') return
         const r = e.data.result
-        const priced = controller!.onFrame(r)
-        if (priced) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
+        for (const priced of controller!.onFrame(r)) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
         for (const out of controller!.confirmLifted(r.t)) onPickupOutcome(out)
         lastFrameMs = r.t
         means.push([r.t, r.mean])

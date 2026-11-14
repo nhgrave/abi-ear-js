@@ -25,6 +25,7 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | Rebuild label models of a language | `bash scripts/build-labels.sh pt\|en` |
 | Tooltips and the price read in them | `bash scripts/probe.sh <name> prices [from-ms] [to-ms] [step-ms]` |
 | Rebuild the digit models (tooltip price) | `bash scripts/build-digits.sh [--except <name>]` |
+| Rebuild the tooltip title models (category name above the price) | `bash scripts/build-titles.sh <name>:<en\|pt> ...` (slow: background) |
 | Round without noise weights / without lifted-box confirmation | `ABI_REPLAY_WHITEN=0` / `ABI_REPLAY_LIFTED=0 bash scripts/replay.sh ...` |
 
 Groups: `en` = the 5 English recordings with the desktop app log (the attribution and category reference);
@@ -62,6 +63,13 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
   the cursor flashed red (`vision/lifted.ts`, `Controller.confirmLifted`). The live `events.jsonl` marks them
   `"lifted": true`. Many near-misses in `events.jsonl` with scores ~0.6 mean a noisy audio bed (2026-11-13-202426:
   a constant 3.5–5.2 kHz hiss; 213119: rain, broadband); the listener weighs the bands by the noise floor (`audio/noise.ts`).
+- Prices are looked for in every frame (the tooltip near the cursor, `tooltipsNear`), not only in scans; one read
+  between scans waits for the next scan and is dropped if that scan saw the stock move (scroll, purchase). A price is
+  written when the category name read at the top of the tooltip (`titles` in digits.json) is the box's category and
+  the cursor was on the box in this frame and the one before (unless it came from another box of the same category in
+  the last 250 ms); with no title read or a box without category yet, the cursor must have rested 250 ms on the box. A
+  title of another category rejects it, and nothing is written while a reorganized stock waits for confirmation.
+  `ABI_DIGIT_MODELS=<file>` replays with another digits/titles file.
 - The game chat line "<player> gastou N Koen em uma carga misteriosa e obteve [Item]" is ground truth for the box
   that was bought: check that the item was among the page's candidates for that box.
 

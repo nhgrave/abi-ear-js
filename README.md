@@ -57,8 +57,11 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 - Os modelos de algumas categorias saíram de poucas amostras: Medical Supplies, Military Items e Uncommon Mystery
   Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo de 2 de largura e Paper. Ainda sem modelo (ficam sem
   categoria): Rare Medical Supplies, Rare Collectibles e as larguras que não apareceram nas gravações.
-- O preço só é lido com o mouse parado sobre a caixa por um quarto de segundo, longe da borda dela (o tooltip
-  precisa aparecer); passando rápido, a caixa fica sem preço. Tooltip muito largo encostado na borda direita da tela às vezes não é achado.
+- O preço só é lido quando o tooltip aparece, isto é, com o mouse parado sobre a caixa, longe da borda dela; passando
+  rápido, a caixa fica sem preço. A página confere o nome no alto do tooltip com a categoria da caixa (o tooltip da
+  caixa de antes às vezes fica na tela); com a caixa ainda sem categoria, sem modelo para o nome (categorias que ainda
+  não apareceram com tooltip nas gravações) ou com a seta do mouse por cima dele, vale só com o mouse parado na caixa
+  por um quarto de segundo. Tooltip muito largo encostado na borda direita da tela às vezes não é achado.
 - Pegar e devolver caixas muito rápido ainda pode atribuir a pegada à caixa vizinha. Em visitas normais, 96% das
   pegadas com som saíram certas na gravação de teste.
 - O vendedor é procurado na metade direita da tela.

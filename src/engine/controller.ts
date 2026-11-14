@@ -19,6 +19,7 @@ export const OTHER_PITCH = 0.1 // célula deste tanto maior/menor que a do vende
 export const MIN_TEXTS_TO_REJECT = 3 // outro grid do jogo: tantas caixas com texto e nenhum é rótulo de caixa
 const PRICE_EDGE = 0.06 // fração da célula: a ponta da seta mais perto que isso de outra caixa não grava preço
 const PRICE_REST_MS = 250 // cursor parado na caixa por esse tempo antes de valer o preço do tooltip
+const HELD_PRICES = 4 // preços lidos entre duas varreduras guardados até a próxima (só os últimos)
 const VOTES_TO_ACCEPT = 2 // leituras iguais, em quadros diferentes, para a categoria valer
 // Pegada confirmada pela caixa levantada: com chiado ou chuva no áudio (gravações 2026-11-13-202426 e 213119), sons de
 // pegar reais ficavam em 0,50–0,69; a caixa sob o cursor fica vermelha de 0 a 290 ms antes do instante do som. Só
@@ -63,6 +64,7 @@ export class Controller {
   private votes = new Map<number, { label: string; n: number }>() // uid da caixa -> leitura e quantas vezes seguidas
   private reds: { t: number; points: [number, number][] }[] = [] // células vermelhas dos últimos quadros
   private misses: NearMiss[] = [] // near-misses esperando a confirmação pela caixa levantada
+  private heldPrices: { p: FramePrice; t: number }[] = [] // lidos desde a última varredura, à espera da próxima
   private pickupTimes: number[] = []
   private sizes: [number, number][]
 
@@ -105,8 +107,9 @@ export class Controller {
     return this.session.geometry
   }
 
-  /** Um quadro analisado. Devolve o preço gravado numa caixa neste quadro (para o evento da gravação), ou null. */
-  onFrame(r: FrameResult): PriceAssigned | null {
+  /** Um quadro analisado. Devolve os preços gravados em caixas neste quadro (para os eventos da gravação): na varredura,
+   * também os lidos nos quadros desde a anterior. */
+  onFrame(r: FrameResult): PriceAssigned[] {
     if (r.red) {
       this.reds.push({ t: r.t, points: r.red })
       while (this.reds.length && r.t - this.reds[0]!.t > LIFT_KEEP_MS) this.reds.shift()
@@ -117,17 +120,27 @@ export class Controller {
     } else {
       this.history.add({ t: r.t, missing: true })
     }
-    if (r.scan === undefined) return null // sem varredura neste quadro
+    // sem varredura neste quadro: o preço do tooltip (procurado em todo quadro) espera a próxima varredura, que diz se
+    // o arranjo da tela ainda é o guardado (uma rolagem ou uma compra no meio tempo mudaria a caixa sob o cursor)
+    if (r.scan === undefined) {
+      if (r.price && this.vendorVisible) {
+        this.heldPrices.push({ p: r.price, t: r.t })
+        if (this.heldPrices.length > HELD_PRICES) this.heldPrices.shift()
+      }
+      return []
+    }
+    const held = this.heldPrices
+    this.heldPrices = []
     // só o vendedor tem a aba Purchase ativa acima do grid: armazém, saque, chão e a aba Sell não são o vendedor
     if (r.scan !== null && r.tab !== undefined && r.tab !== 'purchase') {
       this.vendorVisible = false // a sessão fica guardada
-      return null
+      return []
     }
     const readings = r.labels
     const anyLabel = readings.some((x) => x.label !== null)
     if (r.scan === null || this.rejectedByText(r.scan, readings, anyLabel) || this.otherScreen(r.scan, readings, anyLabel, r.t)) {
       this.vendorVisible = false // a sessão fica guardada: o vendedor pode ser reaberto
-      return null
+      return []
     }
     if (this.session.isExpired(r.t) && this.session.boxes.size > 0 && !this.session.reopen(r.scan)) {
       this.newSession() // outro vendedor, ou o estoque mudou demais
@@ -136,10 +149,13 @@ export class Controller {
     // só vota quando a sessão aplicou o scan: aguardando confirmação, as posições guardadas são as do layout anterior
     // os rótulos do quadro só ajudam a reconhecer as caixas numa reorganização; a categoria vem da votação
     const hints = new Map(readings.flatMap((x) => (x.label !== null ? [[cellKey(x.col, x.row), x.label] as const] : [])))
-    if (!this.session.applyScan(this.plausible(r.scan), NO_LABELS, r.t, hints)) return null
+    const changedBefore = this.session.layoutChangedAt
+    if (!this.session.applyScan(this.plausible(r.scan), NO_LABELS, r.t, hints)) return []
     this.vote(readings, r.t)
     if (r.revealed) this.reveal(r.revealed)
-    return r.price ? this.setPrice(r.price, r.t) : null
+    // os preços lidos desde a varredura anterior valem se esta não viu o arranjo mudar
+    const reads = [...(this.session.layoutChangedAt === changedBefore ? held : []), ...(r.price ? [{ p: r.price, t: r.t }] : [])]
+    return reads.flatMap((h) => this.setPrice(h.p, h.t) ?? [])
   }
 
   /** Grava o preço do tooltip na caixa inteira sob o cursor do quadro; leitura nova substitui a anterior. */
@@ -147,7 +163,15 @@ export class Controller {
     const box = this.session.boxAtScreen(p.x, p.y)
     // um número que não é preço de nenhuma pool é leitura errada: não apaga o preço bom que a caixa já tem
     if (!this.ds.poolPrices.has(p.gross)) return null
-    if (!box || box.clipped || this.nearOtherBox(box, p.x, p.y) || !this.cursorRestedOn(box, t)) return null
+    // a tela mostra um arranjo que a sessão ainda não aceitou (o estoque se reorganizou depois de uma compra): a caixa
+    // guardada naquele lugar não é a da tela
+    if (!this.session.settled) return null
+    if (!box || box.clipped || this.nearOtherBox(box, p.x, p.y)) return null
+    // o nome no alto do tooltip diz de que caixa ele é: outro nome é o tooltip de outra caixa; o mesmo nome encurta a
+    // espera do cursor parado (ver cursorRestedOn). Caixa ainda sem categoria ou nome não lido: a espera inteira
+    const titled = p.title != null && box.label !== null
+    if (titled && p.title !== box.label) return null
+    if (!this.cursorRestedOn(box, t, titled)) return null
     box.price = { gross: p.gross, charged: p.charged }
     // só a lista com preço: a sem preço (o grid com o switch desligado) não muda por passar o mouse; antes de pegar a
     // caixa mostra só a categoria
@@ -163,11 +187,24 @@ export class Controller {
 
   /** A seta esteve sobre a caixa em todos os quadros dos últimos PRICE_REST_MS: o tooltip da caixa de antes acompanha
    * o cursor por um instante quando ele passa para a vizinha (nas gravações, preços de outra categoria caíam nela). */
-  private cursorRestedOn(box: TrackedBox, t: number): boolean {
+  private cursorRestedOn(box: TrackedBox, t: number, titled = false): boolean {
     if (t - this.session.layoutChangedAt < PRICE_REST_MS) return false // rolou ou reorganizou sob o cursor parado
-    const samples = this.history.between(t - PRICE_REST_MS, t)
+    const all = this.history.between(t - PRICE_REST_MS, t)
+    const onBox = (s: (typeof all)[number]) => !('missing' in s) && s.score >= MIN_ARROW_SCORE && this.session.boxAtScreen(s.x, s.y)?.uid === box.uid
+    // com o nome do tooltip igual à categoria da caixa, bastam este quadro e o anterior nela (com quadros a até 250 ms),
+    // desde que o cursor não tenha vindo de outra caixa da mesma categoria nesse tempo (o nome não separa as duas): aí,
+    // a espera inteira
+    let samples = all
+    if (titled) {
+      const twin = all.some((s) => {
+        if ('missing' in s) return false
+        const b = this.session.boxAtScreen(s.x, s.y)
+        return b != null && b.uid !== box.uid && b.label === box.label
+      })
+      if (!twin) samples = all.slice(-2)
+    }
     if (samples.length < 2) return false
-    return samples.every((s) => !('missing' in s) && s.score >= MIN_ARROW_SCORE && this.session.boxAtScreen(s.x, s.y)?.uid === box.uid)
+    return samples.every(onBox)
   }
 
   /** O preço da caixa vale se alguma pool da categoria (qualquer uma, sem categoria lida) tem esse preço nos perfis

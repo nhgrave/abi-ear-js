@@ -7,6 +7,7 @@
  * ~7 px de largura e 1–3 px entre eles, 5–6 px entre os dois números, ponto de milhar com 2 px de altura, moeda com
  * ~18 px de largura; o riscado é uma linha da imagem atravessando o número inteiro. */
 import type { Gray } from './image'
+import type { TitleModels } from './tooltip-title'
 
 export type Rect = [x0: number, y0: number, x1: number, y1: number] // px da tela, [x0, x1) x [y0, y1)
 
@@ -18,6 +19,9 @@ export type DigitModels = {
   minScore: number
   margin: number
   digits: { digit: number; mask: string }[] // máscara média, glyphW x glyphH bytes 0–255 em base64
+  /** Modelos do nome da categoria no alto do tooltip (`tooltip-title.ts`), opcionais: sem eles o preço vale só com o
+   * cursor parado na caixa. */
+  titles?: TitleModels
 }
 
 /** Preço bruto (o da pool; o riscado quando há desconto) e o cobrado, se diferente. */
@@ -32,11 +36,11 @@ const STRIKE_RUN = 1.5 // trecho aceso numa linha da imagem maior que isso (fra�
 const MIN_LINE = 0.1 // linha de texto mais baixa que isso (fração da célula) é ruído
 const MIN_DIGITS = 4 // os preços da base vão de 6.000 a 550.000
 
-type Line = { y0: number; y1: number }
+export type Line = { y0: number; y1: number }
 type Blob = { x0: number; x1: number; top: number; bottom: number }
 
 /** Linhas de texto do retângulo: sequências de linhas da imagem com pelo menos 2 px acesos. */
-function textLines(gray: Gray, rect: Rect, pitch: number, level: number): Line[] {
+export function textLines(gray: Gray, rect: Rect, pitch: number, level: number): Line[] {
   const [x0, y0, x1, y1] = clip(gray, rect)
   const lines: Line[] = []
   let start = -1
@@ -52,7 +56,7 @@ function textLines(gray: Gray, rect: Rect, pitch: number, level: number): Line[]
   return lines
 }
 
-function clip(gray: Gray, [x0, y0, x1, y1]: Rect): Rect {
+export function clip(gray: Gray, [x0, y0, x1, y1]: Rect): Rect {
   return [Math.max(0, Math.round(x0)), Math.max(0, Math.round(y0)), Math.min(gray.w, Math.round(x1)), Math.min(gray.h, Math.round(y1))]
 }
 
@@ -163,7 +167,7 @@ export function priceGlyphs(gray: Gray, rect: Rect, pitch: number, textLevel: nu
   })
 }
 
-function encode(bytes: Uint8Array): string {
+export function encode(bytes: Uint8Array): string {
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(bin)
@@ -198,7 +202,7 @@ function templates(models: DigitModels): { digit: number; t: Float32Array }[] {
   return out
 }
 
-function ncc(a: Float32Array, b: Float32Array): number {
+export function ncc(a: Float32Array, b: Float32Array): number {
   const n = a.length
   let sa = 0
   let sb = 0

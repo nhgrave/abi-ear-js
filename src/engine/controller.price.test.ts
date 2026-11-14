@@ -46,9 +46,11 @@ function picked(box: BoxRect = A): Controller {
  * parado na caixa: o tooltip da caixa de antes acompanha o cursor por um instante). Devolve o que o quadro gravou. */
 function read(c: Controller, b: BoxRect, price: FramePrice, t = 2300) {
   for (const dt of [300, 200, 100]) c.onFrame(frame(t - dt, { cursor: center(b) }))
-  return c.onFrame(frame(t, { cursor: center(b), price }))
+  return last(c.onFrame(frame(t, { cursor: center(b), price })))
 }
 
+/** O último preço gravado no quadro, ou null. */
+const last = <T>(xs: T[]): T | null => xs.at(-1) ?? null
 const at = (b: BoxRect, gross: number, charged: number | null = null): FramePrice => ({ x: center(b)[0], y: center(b)[1], gross, charged })
 const viewOf = (c: Controller, b: BoxRect) => c.view().boxes.find((x) => x.col === b.col && x.row === b.row)!
 const names = (cs: { name: string }[] | null) => cs?.map((x) => x.name) ?? null
@@ -123,7 +125,7 @@ describe('price of a box', () => {
     const c = picked()
     for (const t of [2000, 2100, 2200]) c.onFrame(frame(t, { cursor: center(A) }))
     // o cursor acabou de chegar na B e o tooltip ainda é o da A: nada
-    expect(c.onFrame(frame(2250, { cursor: center(B), price: at(B, 70000) }))).toBeNull()
+    expect(last(c.onFrame(frame(2250, { cursor: center(B), price: at(B, 70000) })))).toBeNull()
     // parado na B: grava na B
     expect(read(c, B, at(B, 350000), 2700)).toMatchObject({ box: { col: 2 }, gross: 350000 })
     expect(viewOf(c, A).price).toBeNull()
@@ -131,7 +133,84 @@ describe('price of a box', () => {
     c.onFrame(frame(3000, { cursor: center(A) }))
     c.onFrame(frame(3100))
     c.onFrame(frame(3200, { cursor: center(A) }))
-    expect(c.onFrame(frame(3250, { cursor: center(A), price: at(A, 350000) }))).toBeNull()
+    expect(last(c.onFrame(frame(3250, { cursor: center(A), price: at(A, 350000) })))).toBeNull()
+  })
+
+  it('writes a price read in a frame between the scans at the next scan (the tooltip is looked for in every frame)', () => {
+    const c = picked()
+    for (const dt of [300, 200, 100]) c.onFrame(frame(2300 - dt, { cursor: center(B) }))
+    const between: FrameResult = { t: 2300, cursor: { t: 2300, x: center(B)[0], y: center(B)[1], score: 0.95 }, scan: undefined, mean: 40, labels: [], price: at(B, 350000) }
+    expect(last(c.onFrame(between))).toBeNull() // espera a próxima varredura dizer que o arranjo é o mesmo
+    expect(last(c.onFrame(frame(2400, { cursor: center(B) })))).toMatchObject({ box: { col: B.col, row: B.row }, gross: 350000 })
+    expect(viewOf(c, B).price).toEqual({ gross: 350000, charged: null })
+  })
+
+  it('drops a price read between the scans when the next scan sees the stock moved (scroll or purchase in between)', () => {
+    const c = picked()
+    for (const dt of [300, 200, 100]) c.onFrame(frame(2300 - dt, { cursor: center(B) }))
+    const between: FrameResult = { t: 2300, cursor: { t: 2300, x: center(B)[0], y: center(B)[1], score: 0.95 }, scan: undefined, mean: 40, labels: [], price: at(B, 350000) }
+    c.onFrame(between)
+    // a lista rolou uma linha: a mesma caixa B agora aparece uma linha acima
+    const scrolled = BOXES.map((b) => ({ ...b, row: b.row - 1 }))
+    expect(last(c.onFrame(frame(2400, { cursor: center(B), boxes: scrolled })))).toBeNull()
+    expect(c.view().boxes.every((b) => b.price === null)).toBe(true)
+  })
+
+  it('writes nothing from a frame between the scans when the last scan was not the vendor', () => {
+    const c = picked()
+    for (const dt of [300, 200, 100]) c.onFrame(frame(2300 - dt, { cursor: center(B) }))
+    c.onFrame({ ...frame(2350, { cursor: center(B) }), tab: 'sell' })
+    const between: FrameResult = { t: 2400, cursor: { t: 2400, x: center(B)[0], y: center(B)[1], score: 0.95 }, scan: undefined, mean: 40, labels: [], price: at(B, 350000) }
+    expect(last(c.onFrame(between))).toBeNull()
+  })
+
+  it('with the tooltip title equal to the category of the box, the price needs only the frame before on the box', () => {
+    const EMPTY: [number, number] = [GEOM.x0 + 6.5 * GEOM.pitch, GEOM.y0 + 0.5 * GEOM.pitch] // célula vazia
+    const c = picked()
+    c.onFrame(frame(2100, { cursor: EMPTY })) // 200 ms antes ainda fora das caixas
+    c.onFrame(frame(2200, { cursor: center(B) }))
+    expect(last(c.onFrame(frame(2300, { cursor: center(B), price: { ...at(B, 350000), title: UMC } })))).toMatchObject({ gross: 350000 })
+    const d = picked()
+    d.onFrame(frame(2100, { cursor: EMPTY }))
+    d.onFrame(frame(2200, { cursor: center(B) }))
+    expect(last(d.onFrame(frame(2300, { cursor: center(B), price: at(B, 350000) })))).toBeNull() // sem o nome: os 250 ms
+  })
+
+  it('coming from a box of the same category, the title cannot tell them apart: the full rest is needed', () => {
+    const c = picked()
+    c.onFrame(frame(2100, { cursor: center(A) })) // A e B são Uncommon Mystery Cargo
+    c.onFrame(frame(2200, { cursor: center(B) }))
+    expect(last(c.onFrame(frame(2300, { cursor: center(B), price: { ...at(B, 350000), title: UMC } })))).toBeNull()
+    // 250 ms depois de sair de A (a amostra das 2100 saiu da janela)
+    expect(last(c.onFrame(frame(2400, { cursor: center(B), price: { ...at(B, 350000), title: UMC } })))).toMatchObject({ gross: 350000 })
+  })
+
+  it('a tooltip title of another category is the tooltip of another box: no price, however long the cursor rests', () => {
+    const c = picked()
+    expect(read(c, B, { ...at(B, 350000), title: 'Mystery Cargo' })).toBeNull()
+    expect(viewOf(c, B).price).toBeNull()
+  })
+
+  it('an unread title falls back to the cursor resting on the box', () => {
+    const c = picked()
+    expect(read(c, B, { ...at(B, 350000), title: null })).toMatchObject({ gross: 350000 })
+  })
+
+  it('writes nothing while the screen shows a reorganized stock the session has not accepted yet', () => {
+    const c = picked()
+    // A e B trocam de lugar com outros tamanhos: duas caixas sobre caixas guardadas diferentes (o vendedor reempacotou)
+    const moved: (BoxRect & { label: string })[] = [
+      { col: 0, row: 0, w: 1, h: 2, clipped: false, label: UMC },
+      { col: 1, row: 0, w: 2, h: 1, clipped: false, label: UMC },
+      { col: 3, row: 0, w: 1, h: 2, clipped: false, label: UMC },
+    ]
+    for (const dt of [300, 200]) c.onFrame(frame(2300 - dt, { cursor: center(B) }))
+    c.onFrame(frame(2200, { cursor: center(B), boxes: moved })) // a 1ª varredura do arranjo novo: aguarda a próxima
+    // o preço num quadro entre as varreduras (nas varreduras com o arranjo novo pendente o quadro já é descartado)
+    const between: FrameResult = { t: 2300, cursor: { t: 2300, x: center(B)[0], y: center(B)[1], score: 0.95 }, scan: undefined, mean: 40, labels: [], price: { ...at(B, 350000), title: UMC } }
+    expect(last(c.onFrame(between))).toBeNull()
+    expect(last(c.onFrame(frame(2400, { cursor: center(B), boxes: moved })))).toBeNull() // a reorganização se confirma: descartado
+    expect(c.view().boxes.every((b) => b.price === null)).toBe(true)
   })
 
   it('writes nothing with the arrow tip on the border between two boxes (the game may see the other one)', () => {
@@ -139,7 +218,7 @@ describe('price of a box', () => {
     const c = picked()
     const p: [number, number] = [GEOM.x0 + 2 * GEOM.pitch + 2, GEOM.y0 + GEOM.pitch] // 2 px dentro da B, junto da A
     for (const dt of [300, 200, 100]) c.onFrame(frame(3000 - dt, { cursor: p }))
-    expect(c.onFrame(frame(3000, { cursor: p, price: { x: p[0], y: p[1], gross: 350000, charged: null } }))).toBeNull()
+    expect(last(c.onFrame(frame(3000, { cursor: p, price: { x: p[0], y: p[1], gross: 350000, charged: null } })))).toBeNull()
   })
 
   it('writes nothing right after a scroll under a still cursor (the tooltip of the box before may linger)', () => {
@@ -155,11 +234,11 @@ describe('price of a box', () => {
     for (const t of [900, 1000, 1100]) c.onFrame(frame(t, { boxes: column(0), cursor: still }))
     // rolou 2 linhas entre as varreduras; o tooltip ainda pode ser o da caixa de antes
     const p = { x: still[0], y: still[1], gross: 70000, charged: null }
-    expect(c.onFrame(frame(1150, { boxes: column(2), cursor: still, price: p }))).toBeNull()
+    expect(last(c.onFrame(frame(1150, { boxes: column(2), cursor: still, price: p })))).toBeNull()
     expect(c.session.rowOffset).toBe(2)
     // parado depois da rolagem: grava na caixa que está sob o cursor agora
     for (const t of [1250, 1350]) c.onFrame(frame(t, { boxes: column(2), cursor: still }))
-    expect(c.onFrame(frame(1500, { boxes: column(2), cursor: still, price: p }))?.box.row).toBe(5)
+    expect(last(c.onFrame(frame(1500, { boxes: column(2), cursor: still, price: p })))?.box.row).toBe(5)
   })
 
   it('keeps a good price when a later read is not a pool price at all (a misread "8000")', () => {

@@ -21,6 +21,7 @@ import { Controller, type PickupOutcome, type PriceAssigned } from './controller
 import { Dataset } from './data/dataset'
 import { FramePipeline, type FrameResult } from './pipeline'
 import { rgbaToGray } from './vision/image'
+import { cellKey } from './vision/types'
 import type { LabelModels } from './vision/label-reader'
 import type { DigitModels } from './vision/price-reader'
 import { mergeLabelModels } from '../live/label-data'
@@ -120,12 +121,13 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const digits = existsSync(digitsPath) ? readJson<DigitModels>(digitsPath) : null
     const pipeline = new FramePipeline(MODELS ? mergeLabelModels(MODELS.split(',').map((f) => readJson<LabelModels>(f))) : null, digits)
     const prices = { tooltips: 0, assigned: 0, invalid: 0, boxes: new Set<number>(), ms: [] as number[], lines: [] as string[] }
-    const notePrice = (r: FrameResult, a: PriceAssigned | null) => {
-      if (!r.price) return
-      prices.tooltips++
-      if (!a) return
+    const notePrice = (r: FrameResult, assigned: PriceAssigned[]) => {
+      if (r.price) prices.tooltips++
+      for (const a of assigned) notePriced(r, a)
+    }
+    const notePriced = (r: FrameResult, a: PriceAssigned) => {
       prices.assigned++
-      const box = controller.session.boxAtScreen(r.price.x, r.price.y)
+      const box = controller.session.boxes.get(cellKey(a.box.col, a.box.row))
       if (box) prices.boxes.add(box.uid)
       const typeId = a.box.label !== null ? (ds.typeIds.get(a.box.label) ?? null) : null
       if (ds.hasPoolAt(controller.profiles(), typeId, a.gross)) return

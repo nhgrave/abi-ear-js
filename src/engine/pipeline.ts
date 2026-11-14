@@ -1,13 +1,14 @@
 /** Um quadro da tela vira cursor (todo quadro) e grid do vendedor (no máximo a cada SCAN_INTERVAL_MS). */
 import { CursorTracker, type CursorSample } from './vision/cursor'
 import { meanGray, type Gray } from './vision/image'
-import { scan } from './vision/grid'
+import { scan, tooltipsNear } from './vision/grid'
 import type { GridGeometry, GridScan } from './vision/types'
 import { readLabels, type LabelModels } from './vision/label-reader'
 import { vendorTab, type Rgba, type VendorTab } from './vision/vendor-tab'
 import { revealedBoxes, type RevealedBox } from './vision/revealed'
 import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
 import { redCells } from './vision/lifted'
+import { arrowArea, readTitle, titleSignature } from './vision/tooltip-title'
 
 export const SCAN_INTERVAL_MS = 350 // o mesmo intervalo de varredura do app desktop
 
@@ -33,7 +34,8 @@ export type FrameResult = {
   red?: [number, number][]
 }
 
-export type FramePrice = { x: number; y: number; gross: number; charged: number | null }
+/** `title`: a categoria do nome no alto do tooltip (null se não leu); ausente sem modelos de título. */
+export type FramePrice = { x: number; y: number; gross: number; charged: number | null; title?: string | null }
 
 /** Distância do ponto ao retângulo (0 dentro dele). */
 function distance([x0, y0, x1, y1]: Rect, x: number, y: number): number {
@@ -52,7 +54,13 @@ export function framePrice(gray: Gray, scan: GridScan, tab: VendorTab | undefine
     .sort((a, b) => a.d - b.d)[0]
   if (!near) return null
   const p = readPrice(gray, near.r, scan.geometry.pitch, digits)
-  return p ? { x: cursor.x, y: cursor.y, gross: p.gross, charged: p.charged } : null
+  if (!p) return null
+  const out: FramePrice = { x: cursor.x, y: cursor.y, gross: p.gross, charged: p.charged }
+  if (digits.titles) {
+    const sig = titleSignature(gray, near.r, scan.geometry.pitch, digits.textLevel, arrowArea(cursor.x, cursor.y, scan.geometry.pitch))
+    out.title = sig ? readTitle(sig, digits.titles) : null
+  }
+  return out
 }
 
 /** O vendedor fica na metade direita da tela: sem OCR, é o que separa o grid dele do inventário. */
@@ -65,6 +73,7 @@ export class FramePipeline {
   private cursor = new CursorTracker()
   private lastScanT: number | null = null
   private lastGrid: GridGeometry | null = null
+  private lastScan: GridScan | null = null // a última varredura com grid na aba Purchase (para o preço entre varreduras)
 
   constructor(
     private models: LabelModels | null = null,
@@ -82,7 +91,9 @@ export class FramePipeline {
       found = scanVendor(gray, hint)
       this.lastScanT = t
       this.lastGrid = found ? found.geometry : null
+      this.lastScan = null
       if (found && rgba) tab = vendorTab(rgba, found.geometry)
+      if (found && tab === 'purchase') this.lastScan = found
       if (found && rgba && tab === 'purchase') revealed = revealedBoxes(rgba, found.geometry, found.boxes)
       if (found && this.models) {
         const t0 = performance.now()
@@ -96,6 +107,13 @@ export class FramePipeline {
     if (found && this.digits) {
       const t0 = performance.now()
       price = framePrice(gray, found, tab, cursor, this.digits)
+      priceMs = performance.now() - t0
+    } else if (found === undefined && this.lastScan && cursor && this.digits) {
+      // entre as varreduras: o tooltip só perto do cursor, no grid da última (o tooltip aparece com o cursor parado
+      // por um instante e some quando ele sai; a cada 350 ms escapavam muitos)
+      const t0 = performance.now()
+      const overlays = tooltipsNear(gray, this.lastScan.geometry, cursor.x, cursor.y)
+      price = framePrice(gray, { ...this.lastScan, overlays }, 'purchase', cursor, this.digits)
       priceMs = performance.now() - t0
     }
     const grid = this.lastGrid ?? hint

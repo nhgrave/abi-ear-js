@@ -160,6 +160,20 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     leitura do preço com p95 abaixo de 1 ms por varredura. O preço só vale com o cursor parado na caixa por 250 ms e a
     ponta da seta longe da borda (o tooltip da caixa de antes acompanha o cursor por um instante: sem essa regra,
     até 8 preços por gravação caíam na caixa vizinha).
+  - [x] Mais caixas com preço (14/11, gravações 015044 e 125832, "várias caixas sem preço"): o tooltip é procurado em
+    todo quadro, só perto do cursor (`tooltipsNear`, ~10 ms), e não só a cada varredura de 350 ms; o nome da categoria
+    no alto do tooltip (`vision/tooltip-title.ts`, modelos em `digits.json` → `titles`, `build-titles.sh`) tem de ser o
+    da caixa, e então bastam este quadro e o anterior com o cursor nela (vindo de outra caixa da mesma categoria, os
+    250 ms); o preço lido entre varreduras espera a próxima e cai se ela viu o estoque mudar, e nada é gravado enquanto
+    a sessão espera confirmar um estoque reorganizado. Replay: caixas com preço de 7→14, 6→19, 7→19, 10→20, 10→25, 6→13 e 10→17 nas
+    gravações com tooltip, nenhum preço fora das pools (eram 6 só com a procura em todo quadro); atribuição e
+    categorias iguais. Resta: tooltip atrasado com a seta sobre o nome (título não lido; 1 caso na 125832) e as
+    categorias sem modelo de título (en: Military Items, Uncommon Military Items, Rare Mystery Cargo, Collectibles...).
+  - [x] Compra que mantém o desenho do grid (015044, 04:52:42): as 2x2 andaram para trás no mesmo lugar, só com outro
+    rótulo, e a 2x3 estava sob o tooltip; a sessão aplicava aos pedaços e perdia pegadas e preços. Agora uma caixa no
+    mesmo lugar e tamanho com outro rótulo lido conta como conflito, e com a reorganização pendente a leitura com algo
+    coberto e ainda com caixa fora do lugar espera, por no máximo 3 s (`session.ts`, testes em `reflow.test.ts`).
+  - [ ] Collectibles de 2 de largura (en) não tem modelo de rótulo: a (2,1) 2x1 da 015044 fica sem categoria.
   - [ ] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
     `findOverlays`: a coluna do canto direito fica apagada e a regra de tooltip cortado (`TOOLTIP_W`) não vale.
   - [ ] Com mais de um perfil em uso, um perfil sem pool naquele preço entra com todas as pools da categoria

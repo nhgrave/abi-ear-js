@@ -3,6 +3,7 @@
  * rótulos (o automático vale todos os mapas). */
 import type { LabelModel, LabelModels } from '../engine/vision/label-reader'
 import type { DigitModels } from '../engine/vision/price-reader'
+import { TITLE_H, TITLE_W } from '../engine/vision/tooltip-title'
 
 export const LABEL_MODELS_URLS = ['data/labels/en.json', 'data/labels/pt.json']
 /** Modelos dos dígitos do preço do tooltip (opcional: sem eles a página não lê preço). */
@@ -80,13 +81,36 @@ function isDigitModels(v: unknown): v is DigitModels {
   )
 }
 
-/** Os modelos de dígito, ou null se o arquivo não carregou ou é de outra versão (a página segue sem ler preço). */
+function isTitleModels(v: unknown): boolean {
+  const m = v as { minScore?: unknown; margin?: unknown; models?: unknown } | null
+  return (
+    typeof m === 'object' &&
+    m !== null &&
+    isNumber(m.minScore) &&
+    isNumber(m.margin) &&
+    Array.isArray(m.models) &&
+    m.models.every((t) => typeof t === 'object' && t !== null && typeof t.label === 'string' && isNumber(t.width) && isTitleMask(t.mask))
+  )
+}
+
+/** Base64 de TITLE_W x TITLE_H bytes: outra medida ou base64 inválido quebraria a leitura de todo quadro com tooltip. */
+function isTitleMask(v: unknown): boolean {
+  return typeof v === 'string' && v.length === 4 * Math.ceil((TITLE_W * TITLE_H) / 3) && /^[A-Za-z0-9+/]+={0,2}$/.test(v)
+}
+
+/** Os modelos de dígito, ou null se o arquivo não carregou ou é de outra versão (a página segue sem ler preço). Os
+ * modelos do nome do tooltip (`titles`) que não estiverem no formato ficam de fora: o preço vale com o cursor parado. */
 export async function loadDigitModels(fetchFn: typeof fetch = fetch): Promise<DigitModels | null> {
   try {
     const resp = await fetchFn(DIGIT_MODELS_URL)
     if (!resp.ok) return null
     const json: unknown = await resp.json()
-    return isDigitModels(json) ? json : null
+    if (!isDigitModels(json)) return null
+    if (json.titles !== undefined && !isTitleModels(json.titles)) {
+      const { titles: _, ...digits } = json
+      return digits
+    }
+    return json
   } catch {
     return null
   }

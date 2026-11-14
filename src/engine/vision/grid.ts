@@ -488,6 +488,16 @@ export function findOverlays(gray: Gray, geom: GridGeometry): Rect[] {
   return rects
 }
 
+/** Os tooltips perto do cursor (x, y): o tooltip nasce junto da ponta da seta, abaixo e à direita dela. Procura só
+ * nas células em volta do cursor (e no tamanho máximo do tooltip além delas), uma fração da varredura inteira:
+ * serve para os quadros entre as varreduras, com o grid da última. */
+export function tooltipsNear(gray: Gray, geom: GridGeometry, x: number, y: number): Rect[] {
+  const p = geom.pitch
+  const c = Math.floor((x - geom.x0) / p)
+  const r = Math.floor((y - geom.y0) / p)
+  return findOverlays(gray, { x0: geom.x0 + (c - 1) * p, y0: geom.y0 + (r - 1) * p, pitch: p, cols: 3, rows: 3 })
+}
+
 function coveredCells(geom: GridGeometry, rects: Rect[]): Set<string> {
   const cells = new Set<string>()
   for (const [xa, ya, xb, yb] of rects) {
