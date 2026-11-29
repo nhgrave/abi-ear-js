@@ -13,11 +13,11 @@ export type BoxView = {
   label: string | null // categoria lida
   picks: number
   candidates: CandidateView[]
-  sizeRelaxed: boolean
+  otherMaps: boolean // o mapa não tinha item com o som e o tamanho: a lista vem de todos os mapas
   revealed: boolean // o jogo revelou o item (a imagem dentro da caixa): o único candidato, mesmo sem pegada
   price: { gross: number; charged: number | null } | null // preço lido no tooltip, só se alguma pool tem esse preço
   pricedCandidates: CandidateView[] | null // itens só das pools daquele preço (o switch "usar preço"); null sem preço
-  pricedSizeRelaxed: boolean // a lista com preço ignorou o tamanho (só quando a sem preço também ignorou)
+  pricedOtherMaps: boolean // a lista com preço veio de todos os mapas (só quando a sem preço também veio)
 }
 
 export type SessionView = {

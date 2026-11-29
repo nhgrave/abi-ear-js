@@ -24,9 +24,9 @@ export function priceTag(gross: number): string {
 const color = (rarity: number) => RARITY_COLORS[rarity] ?? UNKNOWN_RARITY
 
 /** A lista de itens que a página mostra para a caixa, no grid e no painel: com o switch "usar preço" ligado e preço
- * lido, a das pools daquele preço (com a nota de tamanho dela); senão, a de sempre. */
-export function shownList(b: BoxView, usePrice: boolean): { candidates: CandidateView[]; sizeRelaxed: boolean } {
-  return usePrice && b.pricedCandidates ? { candidates: b.pricedCandidates, sizeRelaxed: b.pricedSizeRelaxed } : { candidates: b.candidates, sizeRelaxed: b.sizeRelaxed }
+ * lido, a das pools daquele preço (com a nota de outros mapas dela); senão, a de sempre. */
+export function shownList(b: BoxView, usePrice: boolean): { candidates: CandidateView[]; otherMaps: boolean } {
+  return usePrice && b.pricedCandidates ? { candidates: b.pricedCandidates, otherMaps: b.pricedOtherMaps } : { candidates: b.candidates, otherMaps: b.otherMaps }
 }
 
 /** Como a caixa aparece no grid. `usePrice`: o switch "Utilizar preço para avaliar"; ligado, a caixa com preço lido

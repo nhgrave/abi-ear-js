@@ -182,6 +182,15 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   - [ ] Com mais de um perfil em uso, um perfil sem pool naquele preço entra com todas as pools da categoria
     (`profilePriors`): no automático do Field Merchant (perfis 4, 5 e 10) o preço quase não reduz a lista.
 
+- [x] Som e tamanho obrigatórios (v0.3.1): um usuário viu uma caixa 2x3 com um item vermelho a 100% que, comprada,
+  era o Mutant Heart Sample (2x3, som de vidro médio). A base (1.0.0.151.17 e a .24 do abi-tracker, iguais nisso) só
+  tem o Mutant Heart nos modos de infecção (perfis 7, 8 e 10), mas o jogo o sorteia também fora deles (gravação
+  2026-11-08-155416, Aeroporto Proibido: som de vidro com 0,875 numa Carga Misteriosa Incomum 2x3 de 270.000). Sem
+  item 2x3 com aquele som no mapa, a lista ignorava o tamanho e mostrava o Vase (2x2, vermelho) com 100%. Agora som e
+  tamanho nunca são ignorados: sem item que combine nas listas do mapa escolhido, a busca vai para todos os mapas
+  (com a nota no painel), e sem nada lá a lista fica vazia (`candidates.ts`, `rank`).
+- [ ] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não carrega mais `data/items/index.json`
+  (o catálogo ainda vem por `cfg.dataUrl`). A base nova é a 1.0.0.151.24.
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
   A extração reproduz a base antiga campo a campo; o que mudou é do jogo: pesos dos itens em 42 dos 82 grupos (158
   dos 242 pools), o Double-Neck Lute fora de um pool da Mystery Cargo de 70.000, e os perfis sem mapa 6 e 9 (com 68
