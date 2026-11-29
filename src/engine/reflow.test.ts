@@ -2,7 +2,7 @@
  * Sem preço na v0.1: as caixas são marcadas pelo `picks` (que `takeDataFrom` também copia). */
 import { describe, expect, it } from 'vitest'
 import { align } from './reflow'
-import { TrackedBox, VendorSession } from './session'
+import { REFLOW_HOLD_MS, TrackedBox, VendorSession } from './session'
 import { goldenScan } from './golden-scan'
 import { cellKey, type BoxRect, type GridScan } from './vision/types'
 import { hasFixtures } from '../test-utils/fixtures'
@@ -166,5 +166,92 @@ describe('boxes out of view', () => {
     s.applyScan(grid([0, 0, 2, 2], [2, 0, 1, 1]), labelMap([[0, 0, H]]), 500)
     expect(s.boxes.get('0,0')!.label).toBe(H)
     expect(s.boxes.get('0,0')!.picks).toBe(0)
+  })
+})
+
+// ----- gravação 2026-11-14-015044, 04:52:42: o jogador comprou a Uncommon Military Items 2x2 em (4, 3). As 2x2 de
+// depois andaram para trás sem mudar o desenho do grid nas mesmas posições (só o rótulo mudou), a 3x2 subiu para
+// (6, 5) e a 2x3, coberta pelo tooltip na 1ª leitura, foi para (0, 6). Os rótulos chegam como na página: pelas
+// leituras do quadro (hints), não pela sessão
+
+describe('purchase that keeps most of the grid drawing (recording 2026-11-14-015044)', () => {
+  const G9 = { x0: 0, y0: 0, pitch: 64, cols: 9, rows: 10 }
+  type L = [col: number, row: number, w: number, h: number, label: string]
+  const UMI = 'Uncommon Military Items'
+  const CO = 'Collectibles'
+  const CP = 'Computer Parts'
+  const MI = 'Military Items'
+  const top: L[] = [
+    [0, 0, 1, 1, U], [1, 0, 1, 1, U], [2, 0, 1, 1, MC], [3, 0, 1, 1, E], [8, 0, 1, 2, 'Uncommon Collectibles'],
+    [0, 1, 2, 1, U], [2, 1, 2, 1, CO], [4, 1, 1, 2, MC], [5, 1, 1, 2, MC], [6, 1, 2, 1, U],
+    [0, 2, 2, 1, CP], [2, 2, 2, 1, CP], [6, 2, 2, 1, CP], [0, 3, 2, 1, U], [2, 3, 2, 1, MI],
+  ]
+  const before: L[] = [...top, [4, 3, 2, 2, UMI], [6, 3, 2, 2, U], [0, 4, 2, 2, MC], [2, 4, 2, 2, MC], [4, 5, 2, 2, MC], [6, 5, 2, 2, MC], [0, 6, 3, 2, U], [3, 7, 2, 3, MC]]
+  const after: L[] = [...top, [4, 3, 2, 2, U], [6, 3, 2, 2, MC], [0, 4, 2, 2, MC], [2, 4, 2, 2, MC], [4, 5, 2, 2, MC], [6, 5, 3, 2, U], [0, 6, 2, 3, MC]]
+  const scanOf = (ls: L[], hidden: (l: L) => boolean = () => false): GridScan => ({
+    geometry: G9,
+    boxes: ls.filter((l) => !hidden(l)).map(([col, row, w, h]): BoxRect => ({ col, row, w, h, clipped: false })),
+    uncertain: new Set(ls.filter(hidden).flatMap(([c, r, w, h]) => Array.from({ length: w * h }, (_, i) => cellKey(c + (i % w), r + Math.floor(i / w))))),
+    overlays: [],
+  })
+  const hintsOf = (ls: L[], hidden: (l: L) => boolean = () => false) => labelMap(ls.filter((l) => !hidden(l)).map(([c, r, , , l]) => [c, r, l]))
+  // as leituras reais depois da compra: na 1ª o tooltip cobre a parte de baixo (a 2x3 e as linhas 7 a 9), na 2ª as
+  // duas 2x2 de cima à direita; só depois vêm leituras limpas
+  const firstCover = (l: L) => l[1] >= 6 && l[0] < 6
+  const secondCover = (l: L) => l[1] === 3 && l[0] >= 4
+
+  it('the boxes keep their picks when they move back', () => {
+    const s = new VendorSession()
+    s.applyScan(scanOf(before), new Map(), 0, hintsOf(before))
+    for (const [key, box] of s.boxes) {
+      box.label = before.find(([c, r]) => cellKey(c, r) === key)![4]
+      box.picks = 100 + Number(key.replace(',', '')) // marca cada caixa pela posição de antes
+    }
+    s.applyScan(scanOf(after, firstCover), new Map(), 400, hintsOf(after, firstCover))
+    s.applyScan(scanOf(after, secondCover), new Map(), 600, hintsOf(after, secondCover))
+    for (const t of [800, 1200, 1600]) s.applyScan(scanOf(after), new Map(), t, hintsOf(after))
+    const picksAt = (c: number, r: number) => s.boxes.get(cellKey(c, r))?.picks
+    expect(picksAt(4, 3)).toBe(100 + 63) // a Uncommon Mystery Cargo que estava em (6, 3)
+    expect(picksAt(6, 3)).toBe(100 + 4) // a 1ª Mystery Cargo 2x2, de (0, 4)
+    expect(picksAt(0, 4)).toBe(100 + 24)
+    expect(picksAt(2, 4)).toBe(100 + 45)
+    expect(picksAt(4, 5)).toBe(100 + 65)
+    expect(picksAt(6, 5)).toBe(100 + 6) // a 3x2 de (0, 6)
+    expect(picksAt(0, 6)).toBe(100 + 37) // a 2x3 de (3, 7)
+    expect(picksAt(2, 3)).toBe(100 + 23) // antes da caixa comprada: não mudou
+  })
+})
+
+describe('a reorganization that does not come (labels misread in one scan)', () => {
+  const G = { x0: 0, y0: 0, pitch: 64, cols: 6, rows: 4 }
+  const scanWith = (uncertain: string[] = []): GridScan => ({
+    geometry: G,
+    boxes: [[0, 0, 2, 2], [2, 0, 2, 2], [4, 0, 2, 2]].map(([col, row, w, h]): BoxRect => ({ col, row, w, h, clipped: false })),
+    uncertain: new Set(uncertain),
+    overlays: [],
+  })
+  const right = labelMap([[0, 0, MC], [2, 0, U], [4, 0, F]])
+  const misread = labelMap([[0, 0, U], [2, 0, MC], [4, 0, F]]) // dois rótulos trocados num quadro
+
+  it('a later scan without boxes out of place is applied even with something covered (no freeze)', () => {
+    const s = new VendorSession()
+    s.applyScan(scanWith(), new Map(), 0, right)
+    for (const [key, box] of s.boxes) box.label = right.get(key)!
+    expect(s.applyScan(scanWith(), new Map(), 400, misread)).toBe(false) // parece reorganização: espera
+    expect(s.settled).toBe(false)
+    // depois, leituras certas com uma célula coberta (tooltip) longe dali
+    expect(s.applyScan(scanWith(['5,3']), new Map(), 800, right)).toBe(true)
+    expect(s.settled).toBe(true)
+  })
+
+  it('a pending reorganization holds covered scans for at most REFLOW_HOLD_MS', () => {
+    const s = new VendorSession()
+    s.applyScan(scanWith(), new Map(), 0, right)
+    for (const [key, box] of s.boxes) box.label = right.get(key)!
+    s.applyScan(scanWith(), new Map(), 400, misread)
+    // uma caixa ainda lida fora do lugar, sempre com algo coberto: espera, mas não para sempre
+    expect(s.applyScan(scanWith(['5,3']), new Map(), 800, labelMap([[0, 0, U], [2, 0, U], [4, 0, F]]))).toBe(false)
+    expect(s.applyScan(scanWith(['5,3']), new Map(), 400 + REFLOW_HOLD_MS + 100, labelMap([[0, 0, U], [2, 0, U], [4, 0, F]]))).toBe(true)
+    expect(s.settled).toBe(true)
   })
 })

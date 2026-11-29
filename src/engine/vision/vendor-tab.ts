@@ -8,8 +8,10 @@ export type VendorTab = 'purchase' | 'sell' | null
  * da imagem, não a da tela. */
 export type Rgba = { w: number; h: number; data: Uint8ClampedArray | Uint8Array; x0?: number }
 
-// a barra fica entre o grid e até um cabeçalho de uma linha acima dele (o "Mysterious Supplies" do Field Merchant)
-const BAND_TOP = 1.6 // células acima do topo do grid
+// a barra fica acima do grid, depois do cabeçalho "Mysterious Supplies" do Field Merchant, da linha do chat
+// "<jogador> spent N Koen..." (quando há) e da primeira linha do grid escondida pela rolagem (o grid lido começa na
+// primeira linha inteira): na gravação 2026-11-14-015044 o topo da barra ficou 2,1 células acima do grid, até ~2,6
+const BAND_TOP = 2.8 // células acima do topo do grid
 const BAND_BOTTOM = 0.1
 const ACTIVE = 0.8 // fração mínima de pixels quentes numa linha da metade ativa (a aba é lisa)
 const INACTIVE = 0.2 // fração máxima na outra metade, na mesma linha

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { TrackedBox, VendorSession } from './session'
 import { cellKey, type BoxRect, type GridGeometry, type GridScan } from './vision/types'
 
@@ -400,4 +400,14 @@ it('smaller box that stays for long is accepted', () => {
   for (let t = 500; t <= 10000; t += 500) s.applyScan(makeScan([box(1, 1, 1, 1), B, C, D, E]), NONE, t)
   expect(get(s, '1,1').w).toBe(1)
   expect(s.boxes.has('0,0')).toBe(false)
+})
+
+describe('price of a tracked box', () => {
+  it('goes with the box that moved (takeDataFrom); a new box in its place starts without', () => {
+    const old = new TrackedBox(0, 0, 2, 2, false, { price: { gross: 350000, charged: 280000 } })
+    const moved = new TrackedBox(2, 0, 2, 2)
+    moved.takeDataFrom(old)
+    expect(moved.price).toEqual({ gross: 350000, charged: 280000 })
+    expect(new TrackedBox(0, 0, 2, 2).price).toBeNull()
+  })
 })

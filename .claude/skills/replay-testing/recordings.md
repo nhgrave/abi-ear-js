@@ -15,6 +15,15 @@ Folder: `$ABI_RECORDINGS` or `/mnt/c/Users/<usuário>/abi-ear-spike/2026-11-02-1
 | 2026-11-07-192442 | Airport, pt | labels-truth.json (1 frame) | Northridge-group categories; purchase (TV Capsule) and stock repack; "R Girar" drag hint |
 | 2026-11-07-214528 | Armory, pt | events.jsonl | all categories read live; 6 no-box pickups at the start (bottom 3x2 boxes) |
 | 2026-11-08-155416 | Forbidden Airport, pt | labels-truth.json (2 frames) | Electronics 1-wide and Rare Mystery Cargo 2x2; bought the 2x2 Mystery Cargo at (2,4) and the chat says the item: Metal Heart ("Coração Metálico"); the purchase revealed the quality (rarity background only, no item picture) of 2 boxes: (1,0) gold, (6,2) purple 1x2 read as 1x1 (a faint cell line shows through the tint) |
+| 2026-11-14-002830 | Field Merchant, en | labels-truth.json (Rare Mystery Cargo 3x2 in 18 frames; 17 more held out) + events.jsonl | clean audio, 61 of 64 pickups equal to live; bought the 3x2 Mystery Cargo at (3,7) and the chat says Space Lab Toybox; the purchase revealed 2 gold boxes with item picture: (0,0) Ni-Cd Battery Pack and (3,7) Space Lab Toybox |
+| 2026-11-14-015044 | Field Merchant, en | events.jsonl | held out of the title models; chat line "<player> spent N Koen..." above the grid and the first row scrolled out: the live page missed the Purchase tab and left ~33 pickups as no-vendor (fixed by the taller tab band; 155416 had the same, 19 pickups); grid rows shift by 2 against live after the fix |
+| 2026-11-14-125832 | Field Merchant, en | events.jsonl | recorded with prices read every frame (no title models yet): 31 prices in 16 boxes live; two on the wrong box: Rare Mystery Cargo 470,000 on the UMC 3x2 below it (cursor on the border) and a lingering "Paper 15,000" tooltip on the UMC 2x1 at 15:58:43 (the arrow over the name: title unread, still written in the replay) |
+| 2026-11-14-174310 | Field Merchant, en | events.jsonl | short visit (~50 s), fast mouse: 15 boxes priced live, all in the pool of their category, 9 in the replay (most tooltips stay 1-2 frames, the replay analyzes other frames); the title check refused a lingering UMC 250,000 on the Flammables at 20:43:54; 7 picked boxes never showed a tooltip; live put the pick at 20:43:40.8 on the 2x3 above the 3x2 under the cursor (the replay is right); in the title models (en Rare Mystery Cargo, 1 sample) |
+
+Price ground truth (`prices-truth.json`, digit models in `public/data/labels/digits.json`): 2026-11-03-220143 (en,
+no discount, comma), 2026-11-07-114326, 2026-11-07-160851 and 2026-11-08-155416 (pt, 20% discount, the struck price
+is the pool's). Built on 08/11: 27 of 27 right, 160851 also right when held out; 221 tooltips read in the four, every
+gross a pool price except one sell-tab tooltip (17.125, "Cancelar Venda"). No pool price has a 9, so there is no 9.
 
 Still without a Portuguese model: Uncommon Collectibles, Military Items 2-wide, Rare Medical Supplies (see
 docs/superpowers/next-steps.md).

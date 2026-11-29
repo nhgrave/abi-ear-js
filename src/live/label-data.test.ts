@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { LABEL_MODELS_URLS, loadLabelModels, mergeLabelModels } from './label-data'
+import { DIGIT_MODELS_URL, LABEL_MODELS_URLS, loadDigitModels, loadLabelModels, mergeLabelModels } from './label-data'
 
 const VALID = { version: 1 as const, textLevel: 110, minScore: 0.5, margin: 0.15, models: [{ label: 'Collectibles', w: 1, mask: 'AAAA' }] }
 const PT = { version: 1 as const, textLevel: 110, minScore: 0.5, margin: 0.15, models: [{ label: 'Paper', w: 1, mask: 'BBBB' }] }
@@ -80,5 +80,47 @@ describe('mergeLabelModels', () => {
   })
   it('is null with no files', () => {
     expect(mergeLabelModels([])).toBeNull()
+  })
+})
+
+describe('loadDigitModels', () => {
+  const DIGITS = { version: 1, textLevel: 110, glyphW: 12, glyphH: 16, minScore: 0.7, margin: 0.1, digits: [{ digit: 0, mask: 'AAAA' }] }
+  const answering = (status: number, body: unknown) =>
+    (async (url: string) => {
+      expect(url).toBe(DIGIT_MODELS_URL)
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+    }) as unknown as typeof fetch
+
+  it('loads data/labels/digits.json', async () => {
+    expect(DIGIT_MODELS_URL).toBe('data/labels/digits.json')
+    expect(await loadDigitModels(answering(200, DIGITS))).toEqual(DIGITS)
+  })
+
+  it('accepts the shipped public/data/labels/digits.json', async () => {
+    const shipped = readFileSync(new URL('../../public/data/labels/digits.json', import.meta.url), 'utf8')
+    expect((await loadDigitModels(answering(200, shipped)))?.digits.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the tooltip title models, and drops them alone when malformed (the price then needs the cursor resting)', async () => {
+    const mask = Buffer.alloc(96 * 12).toString('base64') // TITLE_W x TITLE_H
+    const titles = { minScore: 0.8, margin: 0.08, models: [{ label: 'Mystery Cargo', lang: 'en', width: 2, mask }] }
+    expect(await loadDigitModels(answering(200, { ...DIGITS, titles }))).toEqual({ ...DIGITS, titles })
+    expect(await loadDigitModels(answering(200, { ...DIGITS, titles: { models: 'x' } }))).toEqual(DIGITS)
+    const bad = (m: string) => ({ ...DIGITS, titles: { ...titles, models: [{ ...titles.models[0], mask: m }] } })
+    expect(await loadDigitModels(answering(200, bad('AAAA')))).toEqual(DIGITS) // outra medida
+    expect(await loadDigitModels(answering(200, bad(`${mask.slice(0, -4)}!!!!`)))).toEqual(DIGITS) // base64 inválido
+  })
+
+  it('accepts the shipped title models, if any', async () => {
+    const shipped = JSON.parse(readFileSync(new URL('../../public/data/labels/digits.json', import.meta.url), 'utf8'))
+    const loaded = await loadDigitModels(answering(200, shipped))
+    expect(loaded?.titles).toEqual(shipped.titles)
+  })
+
+  it('is null on an HTTP error, invalid JSON, another version or missing fields (the page reads no price)', async () => {
+    expect(await loadDigitModels(answering(404, 'x'))).toBeNull()
+    expect(await loadDigitModels(answering(200, '{oops'))).toBeNull()
+    expect(await loadDigitModels(answering(200, { ...DIGITS, version: 2 }))).toBeNull()
+    expect(await loadDigitModels(answering(200, { ...DIGITS, digits: [{ digit: 'x' }] }))).toBeNull()
   })
 })

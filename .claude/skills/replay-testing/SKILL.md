@@ -23,6 +23,10 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | Frames the recorder dropped | `bash scripts/gaps.sh <name> [min-ms] [from-ms] [to-ms]` |
 | See a frame (then Read the jpg) | `bash scripts/frame.sh <name> <ms> [vendor\|full\|top\|bottom\|zoom:X,Y,W,H]` |
 | Rebuild label models of a language | `bash scripts/build-labels.sh pt\|en` |
+| Tooltips and the price read in them | `bash scripts/probe.sh <name> prices [from-ms] [to-ms] [step-ms]` |
+| Rebuild the digit models (tooltip price) | `bash scripts/build-digits.sh [--except <name>]` |
+| Rebuild the tooltip title models (category name above the price) | `bash scripts/build-titles.sh <name>:<en\|pt> ...` (slow: background) |
+| Round without noise weights / without lifted-box confirmation | `ABI_REPLAY_WHITEN=0` / `ABI_REPLAY_LIFTED=0 bash scripts/replay.sh ...` |
 
 Groups: `en` = the 5 English recordings with the desktop app log (the attribution and category reference);
 `pt` = recordings whose `labels-truth.json` says `"language": "pt"`; `all` = both. Known recordings: `recordings.md`.
@@ -34,8 +38,11 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
 4. Missing categories: write `<rec>/labels-truth.json` (frames where the cursor is off the boxes, boxes as listed
    by `probe.sh boxes`, category by its English base name, `"language"`), then `build-labels.sh <lang>`, then check
    held-out frames with `probe.sh boxes` and `probe.sh truth`.
-5. Engine fix: failing unit test first (session/grid tests), then `replay.sh all --base <last round>`.
-6. Report with the summary numbers; say which differences are improvements and which are regressions.
+5. Prices: write `<rec>/prices-truth.json` (`{"language", "frames": [{"frame", "gross", "charged"}]}`, gross = the
+   struck price, charged = the discounted one or null) from frames listed by `probe.sh <rec> prices`; check with
+   `build-digits.sh --except <rec>` then `probe.sh <rec> prices` (the `gabarito:` line), then rebuild with all.
+6. Engine fix: failing unit test first (session/grid tests), then `replay.sh all --base <last round>`.
+7. Report with the summary numbers; say which differences are improvements and which are regressions.
 
 ## Reading the results
 - `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a
@@ -46,8 +53,23 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
 - `? (no-frame)`: the recording has no frame in the window before the sound (`gaps.sh`); it cannot be judged.
 - `moving` on one side and a box on the other is usually frame timing (live and replay analyze different frames).
 - `caixas reveladas identificadas`: boxes the game revealed (rarity background, item picture) matched to an item
-  icon. Only 2026-11-07-160851 has them; any identification elsewhere is a false positive. 2026-11-08-155416 has
+  icon. Only 2026-11-07-160851 and 2026-11-14-002830 (Ni-Cd Battery Pack, Space Lab Toybox) have them; any identification elsewhere is a false positive. 2026-11-08-155416 has
   *quality* reveals ("Qualidade ... revelada": rarity background, generic crate, no item picture): 0 expected there.
+- `preços: N gravados em M caixas, K fora das pools, de T tooltips lidos`: T = frames whose tooltip next to the
+  cursor gave a price (Purchase tab only), N = prices written on a box (once per box per scan), K = written prices with no pool for that
+  box's category in the profiles in use (look at the frame when not 0). `leitura do preço: p95` is the time of
+  finding and reading the tooltip in each scan (~0.2–0.5 ms per tooltip measured on 155416).
+- `pegadas confirmadas pela caixa levantada: N`: near-misses (score 0.5–0.7) that became pickups because the box under
+  the cursor flashed red (`vision/lifted.ts`, `Controller.confirmLifted`). The live `events.jsonl` marks them
+  `"lifted": true`. Many near-misses in `events.jsonl` with scores ~0.6 mean a noisy audio bed (2026-11-13-202426:
+  a constant 3.5–5.2 kHz hiss; 213119: rain, broadband); the listener weighs the bands by the noise floor (`audio/noise.ts`).
+- Prices are looked for in every frame (the tooltip near the cursor, `tooltipsNear`), not only in scans; one read
+  between scans waits for the next scan and is dropped if that scan saw the stock move (scroll, purchase). A price is
+  written when the category name read at the top of the tooltip (`titles` in digits.json) is the box's category and
+  the cursor was on the box in this frame and the one before (unless it came from another box of the same category in
+  the last 250 ms); with no title read or a box without category yet, the cursor must have rested 250 ms on the box. A
+  title of another category rejects it, and nothing is written while a reorganized stock waits for confirmation.
+  `ABI_DIGIT_MODELS=<file>` replays with another digits/titles file.
 - The game chat line "<player> gastou N Koen em uma carga misteriosa e obteve [Item]" is ground truth for the box
   that was bought: check that the item was among the page's candidates for that box.
 

@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { t, type Locale } from '../i18n'
 import type { BoxView } from '../engine/view'
-import { RARITY_COLORS } from '../view/format'
+import { computed } from 'vue'
+import { RARITY_COLORS, shownList } from '../view/format'
 
-defineProps<{ box: BoxView; locale: Locale }>()
+const props = defineProps<{ box: BoxView; locale: Locale; usePrice?: boolean }>()
+// a mesma lista do grid: com o switch de preço ligado e preço lido, só as pools daquele preço
+const list = computed(() => shownList(props.box, props.usePrice ?? false))
+// preço com o separador de milhar do idioma da página ("270.000" / "270,000")
+const money = (v: number) => v.toLocaleString(props.locale === 'pt' ? 'pt-BR' : 'en-US')
 </script>
 
 <template>
@@ -14,12 +19,16 @@ defineProps<{ box: BoxView; locale: Locale }>()
       · {{ t('panel.size', locale) }}: {{ box.w }}x{{ box.h }}
       <template v-if="box.picks > 0"> · {{ t('panel.picks', locale) }}: {{ box.picks }}</template>
     </p>
+    <p v-if="box.price" class="meta">
+      {{ t('panel.price', locale) }}: <strong>{{ money(box.price.gross) }}</strong>
+      <template v-if="box.price.charged !== null"> ({{ t('panel.charged', locale, { v: money(box.price.charged) }) }})</template>
+    </p>
     <p v-if="box.picks === 0">{{ t('panel.notPicked', locale) }}</p>
-    <p v-else-if="box.candidates.length === 0">{{ t('panel.none', locale) }}</p>
+    <p v-else-if="list.candidates.length === 0">{{ t('panel.none', locale) }}</p>
     <template v-else>
-      <p v-if="box.sizeRelaxed" class="note">{{ t('panel.sizeRelaxed', locale) }}</p>
+      <p v-if="list.sizeRelaxed" class="note">{{ t('panel.sizeRelaxed', locale) }}</p>
       <ul>
-        <li v-for="c in box.candidates" :key="c.itemId">
+        <li v-for="c in list.candidates" :key="c.itemId">
           <img v-if="c.icon" :src="c.icon" alt="" :style="{ borderColor: RARITY_COLORS[c.rarity] ?? '#5a5a5a' }" />
           <span class="label">{{ c.name }}</span>
           <span class="bar"><span :style="{ width: `${c.pct}%`, background: RARITY_COLORS[c.rarity] ?? '#5a5a5a' }" /></span>

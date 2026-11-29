@@ -15,6 +15,9 @@ export type BoxView = {
   candidates: CandidateView[]
   sizeRelaxed: boolean
   revealed: boolean // o jogo revelou o item (a imagem dentro da caixa): o único candidato, mesmo sem pegada
+  price: { gross: number; charged: number | null } | null // preço lido no tooltip, só se alguma pool tem esse preço
+  pricedCandidates: CandidateView[] | null // itens só das pools daquele preço (o switch "usar preço"); null sem preço
+  pricedSizeRelaxed: boolean // a lista com preço ignorou o tamanho (só quando a sem preço também ignorou)
 }
 
 export type SessionView = {

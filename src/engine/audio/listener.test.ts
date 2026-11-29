@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Listener, type ListenEvent } from './listener'
 import { SoundMatcher } from './matcher'
 import { SAMPLE_RATE } from './filter'
+import { bandNoise } from './test-signals'
 import { fixturePath, hasFixtures, readF32, readJson } from '../../test-utils/fixtures'
 
 const BLOCK = 4096
@@ -31,7 +32,7 @@ describe.skipIf(!hasFixtures('golden', 'listen.json'))('Listener vs python golde
     )
     expect(golden.length).toBeGreaterThan(10)
 
-    const pickups = feed(new Listener(matcher), x).filter((e) => e.kind === 'pickup')
+    const pickups = feed(new Listener(matcher, { whiten: false }), x).filter((e) => e.kind === 'pickup')
     expect(pickups.map((e) => e.soundId)).toEqual(golden.map(([, id]) => id))
     pickups.forEach((e, k) => {
       const [t, , score] = golden[k]!
@@ -91,4 +92,24 @@ describe('Listener', () => {
       expect(e.hits.map((h) => h.soundId)).toEqual([9])
     }
   })
+
+  it('hears a pickup under a constant hiss only with the noise weights', () => {
+    // gravação 2026-11-13-202426: chiado contínuo em 3,5–5,2 kHz deixava os sons de pegar em ~0,6
+    const ref = noise(14400, 0.3, 21)
+    const n = 5 * SAMPLE_RATE
+    const hiss = bandNoise(n, 0.1, 22, 3500, 5200)
+    const quiet = noise(n, 0.002, 23)
+    const x = Float32Array.from(hiss, (v, i) => v + quiet[i]!)
+    for (let i = 0; i < ref.length; i++) x[3 * SAMPLE_RATE + i]! += ref[i]! * 0.25
+    const run = (whiten: boolean) => {
+      const matcher = new SoundMatcher()
+      matcher.addReference(4, ref)
+      return feed(new Listener(matcher, { whiten }), x)
+    }
+    expect(run(false).filter((e) => e.kind === 'pickup')).toHaveLength(0)
+    const pickups = run(true).filter((e) => e.kind === 'pickup')
+    expect(pickups).toHaveLength(1)
+    expect(pickups[0]!.soundId).toBe(4)
+    expect(Math.abs(pickups[0]!.t - 3000)).toBeLessThanOrEqual(5)
+  }, 30_000)
 })

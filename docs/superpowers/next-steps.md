@@ -1,6 +1,6 @@
 # abi-ear-js: próximos passos
 
-Atualizado em 06/11/2026, depois da publicação da v0.2.2 (`master` em `8c42da1`, site
+Atualizado em 29/11/2026, na publicação da v0.3 (preço do tooltip, áudio com ruído; site
 https://nhgrave.github.io/abi-ear-js/). Lista viva: risque o que for feito e acrescente o que surgir.
 
 Só a versão web segue: o app desktop (abi-ear) não recebe mais manutenção (decisão de 06/11), e as gravações são
@@ -22,7 +22,7 @@ Para validar os modelos que saíram de uma só gravação (2026-11-02-185459) e 
   Collectibles, Rare Mystery Cargo, Uncommon Mystery Cargo de largura 1.
 - Sem modelo nenhum: Medical Supplies, Rare Medical Supplies, Rare Collectibles, Uncommon Military Items.
 - Larguras sem modelo: Uncommon Mystery Cargo de 3 de largura, e outras que aparecerem (Collectibles de 2, Rare Mystery
-  Cargo de 1 e de 3...).
+  Cargo de 1...). Rare Mystery Cargo de 3 de largura: feito com a 2026-11-14-002830 (inglês).
 - Como: gravar só com a página (sem o app desktop), pegar caixas de várias categorias, depois reconstruir os modelos
   com todas as gravações e rodar o replay deixando cada gravação de fora (comandos no README, seção
   Desenvolvimento, e no adendo da spec `specs/2026-11-02-v0.2-labels-design.md`). Critério: zero categorias erradas.
@@ -94,7 +94,24 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     Cargo.
 
 - Atribuição no pega e devolve rápido: na gravação 185459 ainda saem 6 caixas erradas (critério da v0.1).
-- Área vermelha da caixa levantada (quando o jogador pega) como confirmação da atribuição.
+- [x] Área vermelha da caixa levantada (quando o jogador pega) como confirmação da pegada: um som entre 0,5 e 0,7
+  vira pegada se a caixa sob o cursor piscar vermelha perto dele e não estiver vermelha o tempo todo
+  (`vision/lifted.ts`, `Controller.confirmLifted`). O vermelho aparece de 0 a 290 ms antes do instante do som, por
+  ~100 ms quando a caixa é pega e devolvida rápido (a 10 quadros por segundo, cerca de metade dos lampejos cai entre
+  dois quadros analisados).
+- [x] Ruído contínuo no áudio (gravações 2026-11-13-202426 e 204232): um chiado em 3,5–5,2 kHz, ~15 dB acima do fundo
+  das outras gravações, deixava os sons de pegar em ~0,75 (eram ~0,93) e 34 pegadas reais abaixo do limite. A escuta
+  agora pesa cada faixa de 100 Hz pelo piso de ruído dos últimos 10 s (`audio/noise.ts`, pré-branqueamento); sem
+  chiado, as notas não mudam. Origem do chiado ainda não identificada.
+- Chuva no mapa (gravação 2026-11-13-213119, o autor confirmou que é chuva e que o jogo não deixa baixar): o ruído
+  cobre toda a banda de 1,2–8 kHz, 9 a 16 dB acima do fundo normal, então o pré-branqueamento quase não ajuda. Só
+  chuva, nenhum trecho sem pegada passou de 0,45. No replay, das 24 caixas que o autor levantou, 20 ficavam sem pegada
+  só com o pré-branqueamento e 8 com a confirmação pela caixa levantada a partir de 0,5 (ao vivo, com 0,55, ~15 de 24
+  tiveram pegada). Testado e descartado: subtração espectral (Wiener) antes da NCC baixa as notas (o ruído fica na
+  fase); nota compensada pela energia do ruído na janela leva trechos só de chuva a ~0,72.
+  - [ ] As 8 caixas que sobram: som abaixo de 0,5 ou lampejo vermelho entre dois quadros. Ideias: conferir o vermelho
+    em mais quadros perto de um som (o worker lê a cada 100 ms); aceitar 0,45 com vermelho se o som identificado
+    for consistente com outras pegadas da mesma caixa.
 - Botão de diagnóstico local.
 - `getImageData` de cerca de 4 MB por quadro no worker de visão (a metade direita, desde a v0.2.2).
 - v0.3: preço do tooltip e rótulos em português (o autor troca o idioma do jogo para os testes locais).
@@ -133,13 +150,37 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     item certo dá 0,74–0,92 contra todos os do mesmo tamanho; o segundo, até 0,44; caixa comum, até 0,47. Os 189
     ícones se distinguem entre si com folga de mais de 0,15 (`revealed.icons.test.ts`).
   - [ ] Usar as caixas reveladas como gabarito de itens no replay (som ouvido x item revelado).
-  - A gravação 114326 tem tooltips com o preço ("24.000" e o antigo "30.000" riscado): material para a leitura de preço.
-  - O preço da caixa diz de qual pool ela saiu: em 50 das 110 combinações de perfil e categoria há mais de um preço,
-    com raridades bem diferentes (Mystery Cargo: 0% de vermelho a 40.000, 0,1% a 70.000, 4% a 250.000). Hoje a página
-    mistura os pools pelo peso. O motor já filtra por preço (`rank(..., price, ...)`, e ignora um preço sem pool); falta
-    ler os dígitos no tooltip que `findOverlays` já acha.
-  - Gravações para isso: mouse parado sobre cada caixa antes de pegar, caixas da mesma categoria com preços
-    diferentes.
+  - [x] Preço do tooltip (v0.3, spec `docs/superpowers/specs/2026-11-08-price-filter-design.md`): o worker lê o
+    tooltip junto do cursor (só na aba Comprar) com modelos de dígito das gravações (`public/data/labels/digits.json`,
+    `build-digits.sh`); o preço bruto (o riscado) fica na caixa, e o switch "Utilizar preço para avaliar" (acima do
+    grid, sempre desligado ao abrir) troca a lista pela das pools daquele preço, na hora. Gabarito: 27 de 27 tooltips
+    certos em 4 gravações (pt com desconto de 20%, en com vírgula; a 160851 também certa fora da montagem); nas 221
+    leituras, todo bruto é preço de pool, menos um tooltip da aba Vender. Replay das 11 gravações: atribuição e categorias iguais às
+    da v0.2.5; 149 preços gravados em 90 caixas, 1 descartado (um "8000" lido errado, que não é preço de pool);
+    leitura do preço com p95 abaixo de 1 ms por varredura. O preço só vale com o cursor parado na caixa por 250 ms e a
+    ponta da seta longe da borda (o tooltip da caixa de antes acompanha o cursor por um instante: sem essa regra,
+    até 8 preços por gravação caíam na caixa vizinha).
+  - [x] Mais caixas com preço (14/11, gravações 015044 e 125832, "várias caixas sem preço"): o tooltip é procurado em
+    todo quadro, só perto do cursor (`tooltipsNear`, ~10 ms), e não só a cada varredura de 350 ms; o nome da categoria
+    no alto do tooltip (`vision/tooltip-title.ts`, modelos em `digits.json` → `titles`, `build-titles.sh`) tem de ser o
+    da caixa, e então bastam este quadro e o anterior com o cursor nela (vindo de outra caixa da mesma categoria, os
+    250 ms); o preço lido entre varreduras espera a próxima e cai se ela viu o estoque mudar, e nada é gravado enquanto
+    a sessão espera confirmar um estoque reorganizado. Replay: caixas com preço de 7→14, 6→19, 7→19, 10→20, 10→25, 6→13 e 10→17 nas
+    gravações com tooltip, nenhum preço fora das pools (eram 6 só com a procura em todo quadro); atribuição e
+    categorias iguais. Resta: tooltip atrasado com a seta sobre o nome (título não lido; 1 caso na 125832) e as
+    categorias sem modelo de título (en: Military Items, Uncommon Military Items, Building Materials, Household Items,
+    Collectibles...; o modelo só aprende com o cursor parado 300 ms na caixa e o tooltip à mostra: em visitas com o
+    mouse rápido, como a 174310, quase nada entra). Os preços lidos entre duas varreduras saem como um evento por caixa
+    (eram até 4 iguais no `events.jsonl`).
+  - [x] Compra que mantém o desenho do grid (015044, 04:52:42): as 2x2 andaram para trás no mesmo lugar, só com outro
+    rótulo, e a 2x3 estava sob o tooltip; a sessão aplicava aos pedaços e perdia pegadas e preços. Agora uma caixa no
+    mesmo lugar e tamanho com outro rótulo lido conta como conflito, e com a reorganização pendente a leitura com algo
+    coberto e ainda com caixa fora do lugar espera, por no máximo 3 s (`session.ts`, testes em `reflow.test.ts`).
+  - [ ] Collectibles de 2 de largura (en) não tem modelo de rótulo: a (2,1) 2x1 da 015044 fica sem categoria.
+  - [ ] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
+    `findOverlays`: a coluna do canto direito fica apagada e a regra de tooltip cortado (`TOOLTIP_W`) não vale.
+  - [ ] Com mais de um perfil em uso, um perfil sem pool naquele preço entra com todas as pools da categoria
+    (`profilePriors`): no automático do Field Merchant (perfis 4, 5 e 10) o preço quase não reduz a lista.
 
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
   A extração reproduz a base antiga campo a campo; o que mudou é do jogo: pesos dos itens em 42 dos 82 grupos (158

@@ -17,11 +17,13 @@ import { describe, expect, it } from 'vitest'
 import { Listener, type ListenEvent } from './audio/listener'
 import { SoundMatcher } from './audio/matcher'
 import { WINDOW_MS } from './attribution'
-import { Controller, type PickupOutcome } from './controller'
+import { Controller, type PickupOutcome, type PriceAssigned } from './controller'
 import { Dataset } from './data/dataset'
-import { FramePipeline } from './pipeline'
+import { FramePipeline, type FrameResult } from './pipeline'
 import { rgbaToGray } from './vision/image'
+import { cellKey } from './vision/types'
 import type { LabelModels } from './vision/label-reader'
+import type { DigitModels } from './vision/price-reader'
 import { mergeLabelModels } from '../live/label-data'
 import { PNG } from 'pngjs'
 import { iconImage, type BoxImage } from './vision/revealed'
@@ -32,6 +34,8 @@ const DIR = process.env.ABI_REPLAY
 const LOG = process.env.ABI_APP_LOG
 const MODELS = process.env.ABI_LABEL_MODELS
 const STRICT = process.env.ABI_REPLAY_STRICT !== '0'
+const WHITEN = process.env.ABI_REPLAY_WHITEN !== '0' // pesos do ruído de fundo na escuta (como a página)
+const LIFTED = process.env.ABI_REPLAY_LIFTED !== '0' // near-miss confirmado pela caixa levantada (como a página)
 const FRAME_MS = Number(process.env.ABI_REPLAY_FRAME_MS ?? 100) // a página ao vivo analisa um quadro a cada 100 ms
 // janela da atribuição em teste (ABI_REPLAY_WINDOW=150,400): só para medir alternativas
 if (process.env.ABI_REPLAY_WINDOW) WINDOW_MS.splice(0, 2, ...(process.env.ABI_REPLAY_WINDOW.split(',').map(Number) as [number, number]))
@@ -88,7 +92,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const ds = new Dataset(raw)
     const matcher = new SoundMatcher()
     for (const s of raw.sounds) matcher.addReference(s.id, readF32(fixturePath('sounds', `${s.pickup}.f32`)), s.pickup)
-    const listener = new Listener(matcher)
+    const listener = new Listener(matcher, { whiten: WHITEN })
     const controller = new Controller(ds)
     controller.setProfile('auto') // o padrão da página
     // ícones das caixas reveladas, como a página os baixa de data/icons
@@ -112,7 +116,24 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         revealedLines.push(`  ${new Date(t).toISOString()} (${b.col}, ${b.row}) ${b.w}x${b.h} ${b.label ?? 'sem categoria'}: ${ds.items.get(b.revealedItem)?.name}`)
       }
     }
-    const pipeline = new FramePipeline(MODELS ? mergeLabelModels(MODELS.split(',').map((f) => readJson<LabelModels>(f))) : null)
+    // dígitos do preço do tooltip, como a página baixa de data/labels/digits.json (ABI_DIGIT_MODELS troca o arquivo)
+    const digitsPath = process.env.ABI_DIGIT_MODELS ?? 'public/data/labels/digits.json'
+    const digits = existsSync(digitsPath) ? readJson<DigitModels>(digitsPath) : null
+    const pipeline = new FramePipeline(MODELS ? mergeLabelModels(MODELS.split(',').map((f) => readJson<LabelModels>(f))) : null, digits)
+    const prices = { tooltips: 0, assigned: 0, invalid: 0, boxes: new Set<number>(), ms: [] as number[], lines: [] as string[] }
+    const notePrice = (r: FrameResult, assigned: PriceAssigned[]) => {
+      if (r.price) prices.tooltips++
+      for (const a of assigned) notePriced(r, a)
+    }
+    const notePriced = (r: FrameResult, a: PriceAssigned) => {
+      prices.assigned++
+      const box = controller.session.boxes.get(cellKey(a.box.col, a.box.row))
+      if (box) prices.boxes.add(box.uid)
+      const typeId = a.box.label !== null ? (ds.typeIds.get(a.box.label) ?? null) : null
+      if (ds.hasPoolAt(controller.profiles(), typeId, a.gross)) return
+      prices.invalid++
+      prices.lines.push(`  ${new Date(r.t).toISOString()} (${a.box.col}, ${a.box.row}) ${a.box.w}x${a.box.h} ${a.box.label ?? 'sem categoria'}: ${a.gross}${a.charged !== null ? `/${a.charged}` : ''} sem pool nos perfis ${controller.profiles().join(',')}`)
+    }
     const picks = (LOG ? parseAppPicks(readFileSync(LOG, 'latin1')) : []).filter((p) => p.t >= frames[0].t && p.t <= frames[frames.length - 1].t)
     const counts: Record<string, number> = {}
     const wrong: string[] = []
@@ -136,6 +157,13 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       }
     }
 
+    const unlogged: string[] = []
+    /** Caixa (ou motivo), nota e origem de uma pegada do replay, para as listas de diferenças. */
+    const describeOut = (out: PickupOutcome) => {
+      const b = out.kind === 'assigned' ? controller.session.boxByUid(out.uid) : null
+      const where = b ? `(${b.col}, ${b.row}) ${b.w}x${b.h} ${b.label ?? 'sem categoria'}` : `? (${out.kind === 'unassigned' ? out.reason : '-'})`
+      return `${where}, nota ${out.event.score.toFixed(2)}${out.event.lifted ? ', caixa levantada' : ''}`
+    }
     // o que a página fez ao vivo: mesma base de tempo da gravação, sem a diferença de relógio do app
     const live = readLivePickups(DIR!)
     const liveMatched = new Set<LivePickup>()
@@ -147,7 +175,10 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       const l = live
         .filter((q) => !liveMatched.has(q) && Math.abs(q.t - out.event.t) <= NEAR_MS)
         .sort((a, b) => Math.abs(a.t - out.event.t) - Math.abs(b.t - out.event.t))[0]
-      if (!l) return tally('só no replay')
+      if (!l) {
+        liveDiffs.push(`${new Date(out.event.t).toISOString()} só no replay: ${describeOut(out)}`)
+        return tally('só no replay')
+      }
       liveMatched.add(l)
       const ours = out.kind === 'assigned' ? controller.session.boxByUid(out.uid) : null
       const where = (b: LivePickup['box']) => (b ? `(${b.col}, ${b.row}) ${b.w}x${b.h} ${b.label ?? 'sem categoria'}` : '-')
@@ -177,7 +208,10 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       const p = picks
         .filter((q) => !matched.has(q) && Math.abs(q.t + APP_CLOCK_MS - out.event.t) <= NEAR_MS)
         .sort((a, b) => Math.abs(a.t + APP_CLOCK_MS - out.event.t) - Math.abs(b.t + APP_CLOCK_MS - out.event.t))[0]
-      if (!p) return // som de pegar sem pegada no log (ou outro som parecido): não entra na conta
+      if (!p) {
+        if (LOG) unlogged.push(`${new Date(out.event.t).toISOString()} ouvida sem pegada no log: ${describeOut(out)}`)
+        return // som de pegar sem pegada no log (ou outro som parecido): não entra na conta
+      }
       matched.add(p)
       if (out.kind === 'unassigned') return tally(`? (${out.reason})`)
       const appBox = controller.session.boxAtScreen(p.x, p.y)
@@ -206,6 +240,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
 
     // quadros e blocos de áudio em ordem de tempo, como chegariam ao vivo
     let fi = 0
+    let lifted = 0 // pegadas abaixo do limite confirmadas pela caixa levantada
     let lastFrameT = -Infinity
     const msPerSample = 1000 / 48000
     for (let start = 0; start < audio.length; start += BLOCK) {
@@ -220,7 +255,12 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         const gray = rgbaToGray(img.data as unknown as Uint8ClampedArray, img.width, img.height)
         const r = pipeline.process(gray, frames[fi].t, controller.hint(), { w: img.width, h: img.height, data: img.data })
         if (r.labelMs !== undefined) labelMs.push(r.labelMs)
-        controller.onFrame(r)
+        if (r.priceMs !== undefined) prices.ms.push(r.priceMs)
+        notePrice(r, controller.onFrame(r))
+        for (const out of controller.confirmLifted(frames[fi].t)) {
+          lifted++
+          judge(out)
+        }
         noteRevealed(frames[fi].t)
         snapshot(frames[fi].t)
         judgeLabels(frames[fi].t)
@@ -228,6 +268,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       }
       for (const e of listener.push(audio.subarray(start, start + BLOCK), tStart)) {
         if (e.kind === 'pickup') judge(controller.onPickup(e as Extract<ListenEvent, { kind: 'pickup' }>))
+        else if (LIFTED) controller.onNearMiss(e)
       }
     }
     counts['sem som'] = picks.length - matched.size
@@ -243,10 +284,16 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       ? `ao vivo (${live.length} pegadas no events.jsonl): ${JSON.stringify(liveCounts)}\n${liveDiffs.join('\n')}\n`
       : 'ao vivo: a gravação não tem events.jsonl\n'
     const appSummary = LOG
-      ? `${picks.length} pegadas do app, ${heard} com som, ${heardTotal} pegadas ouvidas\n${JSON.stringify(counts)}\n${wrong.join('\n')}\n`
+      ? `${picks.length} pegadas do app, ${heard} com som, ${heardTotal} pegadas ouvidas\n${JSON.stringify(counts)}\n${wrong.join('\n')}\n${unlogged.map((x) => `${x}\n`).join('')}`
       : `sem log do app; ${heardTotal} pegadas ouvidas\n`
+    const liftedSummary = `pegadas confirmadas pela caixa levantada: ${lifted}\n`
+    prices.ms.sort((a, b) => a - b)
+    const p95 = prices.ms.length ? prices.ms[Math.min(prices.ms.length - 1, Math.floor(0.95 * prices.ms.length))].toFixed(1) : '-'
+    const priceSummary = digits
+      ? `preços: ${prices.assigned} gravados em ${prices.boxes.size} caixas, ${prices.invalid} fora das pools, de ${prices.tooltips} tooltips lidos (leitura do preço: p95 ${p95} ms por varredura)\n${prices.lines.map((x) => `${x}\n`).join('')}`
+      : ''
     const revealedSummary = `caixas reveladas identificadas: ${revealedLines.length}\n${revealedLines.map((x) => `${x}\n`).join('')}`
-    const summary = `${DIR}\n${appSummary}${liveSummary}${labelSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`
+    const summary = `${DIR}\n${appSummary}${liftedSummary}${liveSummary}${labelSummary}${priceSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`
     console.log(summary)
     if (process.env.ABI_REPLAY_OUT) writeFileSync(process.env.ABI_REPLAY_OUT, summary)
     if (STRICT && LOG) {

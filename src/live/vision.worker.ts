@@ -1,11 +1,15 @@
 /// <reference lib="webworker" />
 // Visão fora da thread da página: cada quadro vira cursor e, de tempos em tempos, grid do vendedor.
 import { FramePipeline } from '../engine/pipeline'
+import type { LabelModels } from '../engine/vision/label-reader'
+import type { DigitModels } from '../engine/vision/price-reader'
 import { rgbaToGrayInto, type Gray } from '../engine/vision/image'
 import type { GridGeometry } from '../engine/vision/types'
 import type { VisionIn, VisionOut } from './protocol'
 
 let pipeline = new FramePipeline()
+let labelModels: LabelModels | null = null
+let digitModels: DigitModels | null = null
 let canvas: OffscreenCanvas | null = null
 let ctx: OffscreenCanvasRenderingContext2D | null = null
 let hint: GridGeometry | null = null
@@ -50,7 +54,8 @@ async function readStream(readable: ReadableStream<VideoFrame>, originMs: number
 self.onmessage = (e: MessageEvent<VisionIn>) => {
   const m = e.data
   if (m.type === 'hint') hint = m.hint
-  else if (m.type === 'models') pipeline = new FramePipeline(m.models)
+  else if (m.type === 'models') pipeline = new FramePipeline((labelModels = m.models), digitModels)
+  else if (m.type === 'digits') pipeline = new FramePipeline(labelModels, (digitModels = m.digits))
   else if (m.type === 'stream') void readStream(m.readable, m.originMs, m.intervalMs)
   else if (m.type === 'frame') {
     try {

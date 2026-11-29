@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { extractBoxes, findOverlays, openHorizontal, openVertical, scan, type GridGeometry, type GridScan } from './grid'
+import { extractBoxes, findOverlays, openHorizontal, openVertical, scan, tooltipsNear, type GridGeometry, type GridScan } from './grid'
 import { fixturePath, hasFixtures, readGray, readJson } from '../../test-utils/fixtures'
 
 type GoldenScan = {
@@ -218,5 +218,30 @@ describe('morphological opening by runs', () => {
       expect(openHorizontal(src, w, h, n)).toEqual(naive(src, w, h, n, true))
       expect(openVertical(src, w, h, n)).toEqual(naive(src, w, h, n, false))
     }
+  })
+})
+
+describe.skipIf(FRAMES.length === 0)('tooltips next to the cursor (frames between the scans)', () => {
+  // o tooltip nasce junto da ponta da seta (3 px acima dele, ~50 px para dentro): procurar só ali acha o mesmo
+  // tooltip que a varredura inteira
+  const withTooltip = FRAMES.map((name) => ({ name, golden: readJson<Golden>(fixturePath('frames', `${name}.json`)) })).filter(
+    ({ golden }) => golden.full !== null && golden.full.overlays.length > 0,
+  )
+  it('has fixture frames with a tooltip', () => expect(withTooltip.length).toBeGreaterThan(0))
+  for (const { name, golden } of withTooltip) {
+    it(name, () => {
+      const gray = readGray(name)
+      const geom = golden.full!.geometry
+      for (const [xa, ya, xb, yb] of golden.full!.overlays) {
+        const near = tooltipsNear(gray, geom, xa + 50, ya - 3)
+        expect(near.some((r) => Math.abs(r[0] - xa) <= 1 && Math.abs(r[1] - ya) <= 1 && Math.abs(r[2] - xb) <= 1 && Math.abs(r[3] - yb) <= 1)).toBe(true)
+      }
+    })
+  }
+  it('finds nothing far from the tooltip', () => {
+    const { name, golden } = withTooltip[0]!
+    const geom = golden.full!.geometry
+    const [xa, ya] = golden.full!.overlays[0]!
+    expect(tooltipsNear(readGray(name), geom, xa - 4 * geom.pitch, ya - 4 * geom.pitch)).toEqual([])
   })
 })

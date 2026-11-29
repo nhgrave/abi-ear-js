@@ -10,6 +10,9 @@
  *   duas melhores notas e as marcas (cortada, lit). Para montar o labels-truth.json e conferir leituras.
  * - truth: as caixas do labels-truth.json da gravação: nota da categoria certa e a melhor das outras. Para ver se
  *   as categorias parecidas ficam longe da nota mínima.
+ * - prices: os quadros com tooltip (um a cada ABI_PROBE_STEP ms, padrão 300, entre ABI_PROBE_FROM e ABI_PROBE_TO, ou
+ *   os de ABI_PROBE_FRAMES): o retângulo do tooltip e o preço lido com ABI_PROBE_DIGITS (padrão
+ *   public/data/labels/digits.json, se existir). Com prices-truth.json na gravação, confere os quadros dele.
  * Modelos: ABI_PROBE_MODELS (arquivos separados por vírgula; padrão en.json e pt.json juntos, como a página).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -20,6 +23,7 @@ import { mergeLabelModels } from '../live/label-data'
 import { scanVendor } from './pipeline'
 import { rgbaToGray, type Gray } from './vision/image'
 import { labelScores, readLabels, type LabelModels } from './vision/label-reader'
+import { readPrice, type DigitModels } from './vision/price-reader'
 import type { BoxRect } from './vision/types'
 
 const DIR = process.env.ABI_PROBE_DIR
@@ -27,6 +31,7 @@ const MODE = process.env.ABI_PROBE_MODE ?? 'timeline'
 const OUT = process.env.ABI_PROBE_OUT
 
 type Truth = { frames: { frame: string; boxes: (Omit<BoxRect, 'clipped'> & { label: string })[] }[] }
+type PriceTruth = { language: string; frames: { frame: string; gross: number; charged: number | null }[] }
 
 function gray(name: string): Gray {
   const img = decode(readFileSync(join(DIR!, 'frames', `${name}.jpg`)), { useTArray: true, formatAsRGBA: true })
@@ -90,8 +95,54 @@ describe.skipIf(!DIR || !OUT)('frames probe', () => {
           out.push(`${t.label} w${t.w}: própria ${(sc.get(t.label) ?? NaN).toFixed(2)} | melhor outra ${rival ? fmt(rival) : '-'}`)
         }
       }
+    } else if (MODE === 'prices') {
+      const digitsPath = process.env.ABI_PROBE_DIGITS ?? 'public/data/labels/digits.json'
+      const digits = existsSync(digitsPath) ? (JSON.parse(readFileSync(digitsPath, 'utf8')) as DigitModels) : null
+      const truthPath = join(DIR!, 'prices-truth.json')
+      const truth = existsSync(truthPath) ? (JSON.parse(readFileSync(truthPath, 'utf8')) as PriceTruth) : null
+      const want = new Map((truth?.frames ?? []).map((f) => [f.frame, f]))
+      let frames = (process.env.ABI_PROBE_FRAMES ?? '').split(',').filter(Boolean)
+      if (frames.length === 0) {
+        const names = readdirSync(join(DIR!, 'frames')).filter((f) => f.endsWith('.jpg')).map((f) => Number(f.slice(0, -4))).sort((a, b) => a - b)
+        const step = Number(process.env.ABI_PROBE_STEP ?? 300)
+        const to = Number(process.env.ABI_PROBE_TO ?? names[names.length - 1])
+        let next = Number(process.env.ABI_PROBE_FROM ?? names[0])
+        for (const t of names) {
+          if (t < next || t > to) continue
+          next = t + step
+          frames.push(String(t))
+        }
+        frames = [...new Set([...frames, ...want.keys()])].sort()
+      }
+      let right = 0
+      let wrong = 0
+      for (const f of frames) {
+        const g = gray(f)
+        const scan = scanVendor(g, null)
+        const t = want.get(f)
+        if (!scan || scan.overlays.length === 0) {
+          if (t) (wrong++, out.push(`${f} sem tooltip; gabarito ${t.gross}/${t.charged ?? '-'}`))
+          continue
+        }
+        const reads = scan.overlays.map((r) => {
+          const p = digits ? readPrice(g, r, scan.geometry.pitch, digits) : null
+          return `[${r.map(Math.round).join(',')}] ${p ? `${p.gross}/${p.charged ?? '-'}` : digits ? '?' : ''}`
+        })
+        let mark = ''
+        if (t && digits) {
+          const ok = scan.overlays.some((r) => {
+            const p = readPrice(g, r, scan.geometry.pitch, digits)
+            return p !== null && p.gross === t.gross && p.charged === t.charged
+          })
+          if (ok) right++
+          else wrong++
+          mark = ok ? ' ✓ gabarito' : ` ✗ gabarito ${t.gross}/${t.charged ?? '-'}`
+        }
+        out.push(`${f} ${reads.join(' ')}${mark}`)
+      }
+      if (truth) out.push(`gabarito: ${right} certos, ${wrong} errados de ${want.size}`)
     } else {
-      throw new Error(`modo desconhecido: ${MODE} (timeline, boxes ou truth)`)
+      throw new Error(`modo desconhecido: ${MODE} (timeline, boxes, truth ou prices)`)
     }
     writeFileSync(OUT!, out.join('\n') + '\n')
   }, 30 * 60_000)

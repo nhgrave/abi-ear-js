@@ -46,6 +46,15 @@ const STOCK: Spec[] = [
   [4, 8, 3, 2, 'Mystery Cargo', 'Item_Misc_Med_Metal_Crisp_Up'],
 ]
 
+// preços lidos no tooltip (o jogo em inglês não tinha desconto nessa visita). A 7,4 (sem categoria lida) mostra o
+// switch de preço mudando a caixa: a 480.000 só o Automated External Defibrillator tem aquele som e tamanho; a 0,1 e a
+// 8,0 ainda não foram pegas e só ganham a etiqueta; as outras pegas ficam sem preço
+const PRICES: [col: number, row: number, gross: number][] = [
+  [7, 4, 480000],
+  [0, 1, 70000],
+  [8, 0, 70000],
+]
+
 const center = ([c, r, w, h]: Spec): [number, number] => [GEOM.x0 + (c + w / 2) * GEOM.pitch, GEOM.y0 + (r + h / 2) * GEOM.pitch]
 
 /** O retrato da sessão depois de ver o estoque e pegar as caixas que têm som. */
@@ -55,13 +64,14 @@ export function exampleView(ds: Dataset): SessionView {
   const rects: BoxRect[] = STOCK.map(([col, row, w, h]) => ({ col, row, w, h, clipped: false }))
   const scan: GridScan = { geometry: GEOM, boxes: rects, uncertain: new Set(), overlays: [] }
   const labels: LabelReading[] = STOCK.map(([col, row, w, h, label]) => ({ col, row, w, h, label, hasText: true }))
-  const frame = (t: number, withScan: boolean, cursor: [number, number] | null): FrameResult => ({
+  const frame = (t: number, withScan: boolean, cursor: [number, number] | null, gross?: number): FrameResult => ({
     t,
     cursor: cursor ? { t, x: cursor[0], y: cursor[1], score: 0.95 } : null,
     scan: withScan ? scan : undefined,
     mean: 40,
     labels: withScan ? labels : [],
     tab: withScan ? 'purchase' : undefined,
+    ...(cursor && gross !== undefined && { price: { x: cursor[0], y: cursor[1], gross, charged: null } }),
   })
   c.onFrame(frame(1000, true, null))
   c.onFrame(frame(1400, true, null)) // segunda leitura: as categorias valem
@@ -73,6 +83,13 @@ export function exampleView(ds: Dataset): SessionView {
     for (const dt of [380, 280, 180]) c.onFrame(frame(t - dt, dt === 380, center(spec)))
     c.onPickup({ kind: 'pickup', t, soundId: id, score: 0.9, hits: [{ soundId: id, score: 0.9 }] })
     t += 1000
+  }
+  for (const [col, row, gross] of PRICES) {
+    const spec = STOCK.find((x) => x[0] === col && x[1] === row)!
+    // o preço só vale com o cursor parado na caixa (o tooltip da caixa de antes acompanha o cursor por um instante)
+    for (const dt of [0, 100, 200]) c.onFrame(frame(t + dt, false, center(spec)))
+    c.onFrame(frame(t + 300, true, center(spec), gross))
+    t += 800
   }
   return c.view()
 }

@@ -35,6 +35,10 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 - **Caixas reveladas:** quando o jogo revela o conteúdo de caixas do vendedor (fundo da cor da raridade e a imagem do
   item), a página compara a imagem com os ícones dos itens que cabem na caixa e mostra o item com 100%, sem precisar
   pegar.
+- **Preço (opcional):** com o mouse parado sobre uma caixa no jogo, o tooltip mostra o preço; a página lê o preço
+  bruto (o riscado, quando há desconto) e guarda na caixa. Com "Utilizar preço para avaliar" ligado (fica acima do
+  grid, desligado ao abrir), a caixa com preço usa só os itens das pools daquele preço e ganha a etiqueta "350k";
+  ligar e desligar muda o grid na hora. Caixa sem preço lido continua com todas as pools.
 
 ## Requisitos
 
@@ -47,16 +51,24 @@ https://nhgrave.github.io/abi-ear-js/?preview. O exemplo é um vendedor de verda
 
 ## Limitações
 
-- Lê o jogo em **inglês** e em **português**. Em português ainda faltam Colecionáveis Incomuns, Itens Militares de 2
-  de largura e Suprimentos Médicos Raros (ficam sem categoria). Em outro idioma, a página funciona sem categoria, e o mapa e o
+- Lê o jogo em **inglês** e em **português**. Em português ainda faltam Itens Militares de 2 de largura e
+  Suprimentos Médicos Raros (ficam sem categoria). Em outro idioma, a página funciona sem categoria, e o mapa e o
   modo são escolhidos à mão (ou "Todos os mapas").
 - Os modelos de algumas categorias saíram de poucas amostras: Medical Supplies, Military Items e Uncommon Mystery
-  Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo e Paper. Ainda sem modelo (ficam sem
+  Cargo de 1 e de 3 de largura, Uncommon Military Items, Rare Mystery Cargo de 2 de largura e Paper. Ainda sem modelo (ficam sem
   categoria): Rare Medical Supplies, Rare Collectibles e as larguras que não apareceram nas gravações.
-- O preço do tooltip ainda não entra na conta.
+- O preço só é lido quando o tooltip aparece, isto é, com o mouse parado sobre a caixa, longe da borda dela; passando
+  rápido, a caixa fica sem preço. A página confere o nome no alto do tooltip com a categoria da caixa (o tooltip da
+  caixa de antes às vezes fica na tela); com a caixa ainda sem categoria, sem modelo para o nome (categorias que ainda
+  não apareceram com tooltip nas gravações) ou com a seta do mouse por cima dele, vale só com o mouse parado na caixa
+  por um quarto de segundo. Tooltip muito largo encostado na borda direita da tela às vezes não é achado.
 - Pegar e devolver caixas muito rápido ainda pode atribuir a pegada à caixa vizinha. Em visitas normais, 96% das
   pegadas com som saíram certas na gravação de teste.
 - O vendedor é procurado na metade direita da tela.
+- Ruído no som do jogo, como chuva no mapa ou um chiado, deixa os sons de pegar menos parecidos com os de referência. A
+  escuta pesa as frequências pelo ruído de fundo, e um som abaixo do limite ainda vale quando a caixa sob o cursor fica
+  vermelha ao ser pega. Com chuva forte, uma parte das caixas ainda fica sem pegada: pegue de novo as que ficarem sem
+  itens.
 
 ## Desenvolvimento
 
@@ -88,6 +100,9 @@ só se `ABI_APP_LOG` for passado (o critério estrito vale só com o log do app)
 ABI_REPLAY=<pasta da gravação> [ABI_APP_LOG=<abi-ear.log>] ABI_LABEL_MODELS=public/data/labels/en.json,public/data/labels/pt.json \
   ABI_REPLAY_OUT=replay.txt npx vitest run src/engine/replay.test.ts
 ```
+
+`ABI_REPLAY_WHITEN=0` desliga os pesos do ruído de fundo na escuta e `ABI_REPLAY_LIFTED=0` desliga a confirmação de
+pegadas pela caixa levantada (para comparar uma rodada sem elas).
 
 Os modelos de rótulo saem das gravações, um arquivo por idioma do jogo (`public/data/labels/en.json` e `pt.json`),
 e a página lê com os dois juntos. A categoria certa de cada amostra vem do `labels-truth.json` da pasta da gravação:
