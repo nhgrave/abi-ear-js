@@ -189,6 +189,15 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   item 2x3 com aquele som no mapa, a lista ignorava o tamanho e mostrava o Vase (2x2, vermelho) com 100%. Agora som e
   tamanho nunca são ignorados: sem item que combine nas listas do mapa escolhido, a busca vai para todos os mapas
   (com a nota no painel), e sem nada lá a lista fica vazia (`candidates.ts`, `rank`).
+- [ ] Caixa revelada com imagem de bordas fortes não é identificada (gravação 2026-11-29-190317, 22:03:42, Field
+  Merchant em modo de infecção, inglês): o jogo revelou uma 2x3 Uncommon Mystery Cargo dourada com o Mutant Heart
+  Sample, e o cilindro da imagem cria divisas falsas, então a varredura a lê como 2x1 + 1x1 + 1x1 + 2x1. A
+  identificação (`revealedBoxes`) só olha caixas inteiras do quadro, e a caixa nunca é comparada com os ícones (a do
+  Titanium Alloy Plate, de imagem lisa, foi). Ideia: procurar a revelação também no retângulo da caixa que a sessão
+  já conhece (fundo colorido nos cantos), e não deixar a sessão partir uma caixa conhecida por causa da imagem.
+- [ ] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
+  uma compra com revelação; no replay elas vão para caixas 2x3 Uncommon Mystery Cargo, e o gravador não perdeu
+  quadros. Provável diferença de quais quadros o ao vivo analisou durante a reorganização.
 - [ ] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não carrega mais `data/items/index.json`
   (o catálogo ainda vem por `cfg.dataUrl`). A base nova é a 1.0.0.151.24.
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
