@@ -1,6 +1,6 @@
 # abi-ear-js: próximos passos
 
-Atualizado em 06/11/2026, depois da publicação da v0.2.2 (`master` em `8c42da1`, site
+Atualizado em 29/11/2026, na publicação da v0.3 (preço do tooltip, áudio com ruído; site
 https://nhgrave.github.io/abi-ear-js/). Lista viva: risque o que for feito e acrescente o que surgir.
 
 Só a versão web segue: o app desktop (abi-ear) não recebe mais manutenção (decisão de 06/11), e as gravações são
