@@ -266,6 +266,7 @@ export class VendorSession {
     if (off === null) return false
     this.rowOffset = off
     this.prevScan = null // a rolagem desde o último scan não conta: o encaixe já deu a posição
+    this.geometry = null // reaberto, a célula pode ser outra (outra resolução): vale a do próximo scan
     this.layoutDirty = true
     return true
   }
@@ -326,6 +327,9 @@ export class VendorSession {
    * votação do Controller). Devolve false quando o scan fica aguardando confirmação (grid fora do reticulado,
    * reorganização) e as caixas guardadas não mudam. */
   applyScan(scan: GridScan, labels: Labels, nowMs: number, hints: Labels = labels): boolean {
+    // a célula do vendedor não muda com ele aberto: outro tamanho é leitura errada (meia célula na rolagem, o dobro com
+    // caixas de 2 de largura). Sem renovar lastSeen: com outra resolução de verdade, a sessão expira e recomeça
+    if (this.geometry !== null && Math.abs(scan.geometry.pitch - this.geometry.pitch) > PITCH_TOL * this.geometry.pitch) return false
     if (this.offLattice(scan.geometry)) {
       // a rolagem é animada: no meio dela o grid aparece fração de linha fora do lugar (ou é lido com
       // meia célula). Só vale se a próxima leitura confirmar (um aviso no topo da tela empurra o

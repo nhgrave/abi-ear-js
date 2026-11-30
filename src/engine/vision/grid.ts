@@ -373,7 +373,34 @@ export function detectGrid(gray: Gray, pitchRange: [number, number] = [MIN_PITCH
     while (has(y0 - pitch)) [y0, rows] = [y0 - pitch, rows + 1]
   }
   if (cols < MIN_COLS || rows < 1) return null
+  // estoque de caixas de 2 de largura (gravação 2026-11-29-211510): a célula em dobro explica quase todos os vãos, mas
+  // a borda do grid e as caixas de 1 de largura deixam uma divisória no meio dela que atravessa o grid; a de um
+  // tooltip não passa de TOOLTIP_MAX_H células
+  if (pitchRange[0] <= pitch / 2 && halfCellLine(vert, w, h, x0, pitch, cols, y0, rows)) {
+    return detectGrid(gray, [(pitch / 2) * (1 - HALF_PITCH_TOL), (pitch / 2) * (1 + HALF_PITCH_TOL)])
+  }
   return { x0, y0, pitch, cols, rows }
+}
+
+const HALF_PITCH_TOL = 0.1
+
+/** Uma divisória vertical a meia célula presente em mais de TOOLTIP_MAX_H células da metade do tamanho (não precisam
+ * ser seguidas: um tooltip pode cobrir a borda do grid no meio; e só há um tooltip por vez). */
+function halfCellLine(vert: Mask, w: number, h: number, x0: number, pitch: number, cols: number, y0: number, rows: number): boolean {
+  const half = pitch / 2
+  if (half < MIN_PITCH) return false
+  for (let k = -1; k <= cols; k++) {
+    const x = pyRound(x0 + (k + 0.5) * pitch)
+    if (x < 0 || x >= w) continue
+    const band = pySlice(Math.max(0, x - 2), x + 3, w)
+    let cells = 0
+    for (let r = 0; r < 2 * rows; r++) {
+      const yTop = y0 + r * half
+      const span = pySlice(Math.max(0, Math.trunc(yTop + 0.2 * half)), Math.max(0, Math.trunc(yTop + 0.8 * half)), h)
+      if (rowsWithAny(vert, w, span, band) > EDGE_FILL && ++cells > TOOLTIP_MAX_H) return true
+    }
+  }
+  return false
 }
 
 // ---------------------------------------------------------------------------------------------------------

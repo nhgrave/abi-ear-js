@@ -269,6 +269,27 @@ it('scan read with half cells is not applied', () => {
   expect(get(s, '0,0').label).toBe('Computer Parts')
 })
 
+it('scan read with twice the cell is not applied even when it repeats', () => {
+  // gravação 2026-11-29-211510: com caixas de 2 de largura, a célula em dobro saía em vários quadros seguidos e a
+  // sessão aceitava na segunda leitura, levando as caixas guardadas para linhas e tamanhos errados
+  const s = new VendorSession()
+  s.applyScan(makeScan(LAYOUT), LABELS, 0)
+  const doubled = { x0: 0, y0: 0, pitch: 128, cols: 4, rows: 3 }
+  for (const t of [500, 600, 700]) expect(s.applyScan(makeScan([box(0, 0, 1, 1), box(1, 0, 1, 1)], [], doubled), NONE, t)).toBe(false)
+  expect(s.geometry!.pitch).toBe(64)
+  expect(s.lastSeen).toBe(0) // sem renovar: se a célula mudou de verdade (outra resolução), a sessão expira
+  expect(get(s, '0,0').label).toBe('Computer Parts')
+})
+
+it('vendor reopened at another resolution takes the new cell', () => {
+  const s = new VendorSession()
+  s.applyScan(makeScan(LAYOUT), LABELS, 0)
+  const bigger = { x0: 0, y0: 0, pitch: 85, cols: 9, rows: 6 }
+  expect(s.reopen(makeScan(LAYOUT, [], bigger))).toBe(true)
+  expect(s.applyScan(makeScan(LAYOUT, [], bigger), LABELS, 60_000)).toBe(true)
+  expect(s.geometry!.pitch).toBe(85)
+})
+
 it('labelled box misread while dragged gets its label back', () => {
   // arrastando uma caixa 2x2, o lugar dela fica vazio com uma célula destacada, lida como uma caixa 1x1
   const s = new VendorSession()
