@@ -198,6 +198,15 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
 - [ ] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
   uma compra com revelação; no replay elas vão para caixas 2x3 Uncommon Mystery Cargo, e o gravador não perdeu
   quadros. Provável diferença de quais quadros o ao vivo analisou durante a reorganização.
+- [ ] Grid lido com a célula em dobro (gravação 2026-11-29-211510, Field Merchant, en): o estoque era quase todo de
+  caixas de 2 de largura em colunas pares, e dentro de uma caixa não há linha de célula, então quase todo vão entre
+  linhas mede 2 células. Quando a busca com a célula conhecida falha (tooltip, arrasto), a busca na tela toda escolhe
+  127,75 px em vez de 63,9 (`pitchOf` fica com o maior candidato que explica 75% dos vãos, `MULTIPLE_SHARE`) e um grid
+  de 4 colunas; duas leituras assim e a sessão aceita a troca (`offLattice`), as caixas guardadas vão para linhas e
+  tamanhos errados e a célula errada vira a conhecida. No replay: 13 pegadas na caixa errada e 15 sem caixa, 3 preços
+  (ao vivo, que analisou outros quadros, acertou as 29 e gravou 19 preços). Ideias: o grid do vendedor tem sempre 9
+  colunas (com a célula em dobro sai 4: usar a metade); e a sessão não aceitar mudança de célula de um vendedor já
+  conhecido sem ele fechar.
 - [ ] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não carrega mais `data/items/index.json`
   (o catálogo ainda vem por `cfg.dataUrl`). A base nova é a 1.0.0.151.24.
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
