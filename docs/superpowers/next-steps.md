@@ -189,16 +189,19 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   item 2x3 com aquele som no mapa, a lista ignorava o tamanho e mostrava o Vase (2x2, vermelho) com 100%. Agora som e
   tamanho nunca são ignorados: sem item que combine nas listas do mapa escolhido, a busca vai para todos os mapas
   (com a nota no painel), e sem nada lá a lista fica vazia (`candidates.ts`, `rank`).
-- [ ] Caixa revelada com imagem de bordas fortes não é identificada (gravação 2026-11-29-190317, 22:03:42, Field
+- [x] Caixa revelada com imagem de bordas fortes não é identificada (gravação 2026-11-29-190317, 22:03:42, Field
   Merchant em modo de infecção, inglês): o jogo revelou uma 2x3 Uncommon Mystery Cargo dourada com o Mutant Heart
   Sample, e o cilindro da imagem cria divisas falsas, então a varredura a lê como 2x1 + 1x1 + 1x1 + 2x1. A
   identificação (`revealedBoxes`) só olha caixas inteiras do quadro, e a caixa nunca é comparada com os ícones (a do
-  Titanium Alloy Plate, de imagem lisa, foi). Ideia: procurar a revelação também no retângulo da caixa que a sessão
-  já conhece (fundo colorido nos cantos), e não deixar a sessão partir uma caixa conhecida por causa da imagem.
+  Titanium Alloy Plate, de imagem lisa, foi). Feito na v0.3.1 (`mergeRevealedPieces`): uma caixa acesa no fundo
+  colorido, com categoria lida, absorve os pedaços sem categoria abaixo e à direita dela que formam um retângulo exato
+  de cantos coloridos. Só com categoria lida na de cima: com a caixa cortada pelo alto da tela, os pedaços de baixo
+  viravam uma caixa falsa. Passar à visão as caixas que a sessão conhece não bastava: a compra reorganiza e revela no
+  mesmo instante, e a sessão já guardava a caixa em pedaços. Replay: Mutant Heart identificado na 190317.
 - [ ] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
   uma compra com revelação; no replay elas vão para caixas 2x3 Uncommon Mystery Cargo, e o gravador não perdeu
   quadros. Provável diferença de quais quadros o ao vivo analisou durante a reorganização.
-- [ ] Grid lido com a célula em dobro (gravação 2026-11-29-211510, Field Merchant, en): o estoque era quase todo de
+- [x] Grid lido com a célula em dobro (gravação 2026-11-29-211510, Field Merchant, en): o estoque era quase todo de
   caixas de 2 de largura em colunas pares, e dentro de uma caixa não há linha de célula, então quase todo vão entre
   linhas mede 2 células. Quando a busca com a célula conhecida falha (tooltip, arrasto), a busca na tela toda escolhe
   127,75 px em vez de 63,9 (`pitchOf` fica com o maior candidato que explica 75% dos vãos, `MULTIPLE_SHARE`) e um grid
@@ -206,7 +209,16 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   tamanhos errados e a célula errada vira a conhecida. No replay: 13 pegadas na caixa errada e 15 sem caixa, 3 preços
   (ao vivo, que analisou outros quadros, acertou as 29 e gravou 19 preços). Ideias: o grid do vendedor tem sempre 9
   colunas (com a célula em dobro sai 4: usar a metade); e a sessão não aceitar mudança de célula de um vendedor já
-  conhecido sem ele fechar.
+  conhecido sem ele fechar. Feito na v0.3.1: uma divisória a meia célula presente em mais de 3 células (a borda do
+  grid, as caixas de 1 de largura; um tooltip tem no máximo 3) faz usar a metade (sem a célula conhecida, 386 de 668
+  quadros saíam em dobro, agora 0); e a sessão com caixas só troca de célula depois de 2 s de leituras seguidas (sem
+  caixas, troca na hora: na 2026-11-02-160053 a primeira leitura teve meia célula e nenhuma caixa). A célula em dobro
+  não era o que derrubava o replay da 211510: ver o item da rolagem abaixo.
+- [ ] Rolagem confundida num estoque repetitivo (replay da 2026-11-29-211510): `estimateRowShift` mede a rolagem só
+  pelo formato e posição das caixas; com fileiras e fileiras de 2x2 iguais, rolar 0 ou 2 linhas explica quase as
+  mesmas caixas, e o replay ancorou errado já na rolagem do começo (13 pegadas na caixa errada, 15 sem caixa; o ao
+  vivo acertou as 29, por ter analisado outros quadros). Ideia: casar também os rótulos lidos (a categoria) no
+  cálculo da rolagem.
 - [ ] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não carrega mais `data/items/index.json`
   (o catálogo ainda vem por `cfg.dataUrl`). A base nova é a 1.0.0.151.24.
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
