@@ -138,6 +138,12 @@ describe('mergeRevealedPieces', () => {
     expect(merged[0].lit).toBe(true)
   })
 
+  it('keeps the pieces when the top one has no category (the label is above the screen: the box is cut)', () => {
+    // 190317: com a caixa cortada pelo alto da tela, os pedaços de baixo viravam uma 2x2 inteira, falsa
+    const img = screen(TALL, BG_PURPLE, icon(4, 64, 64))
+    expect(shape(mergeRevealedPieces(img, GEOM, pieces(), labels(null)))).toEqual(shape(pieces()))
+  })
+
   it('keeps a piece with a category of its own (another box)', () => {
     const img = screen(TALL, BG_PURPLE, icon(4, 64, 64))
     expect(shape(mergeRevealedPieces(img, GEOM, pieces(), labels('Uncommon Mystery Cargo', 'Tools')))).toEqual(shape(pieces()))

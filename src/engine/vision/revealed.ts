@@ -140,7 +140,7 @@ export const MAX_ITEM_CELLS = 3 // maior largura e altura de item na base
 
 /** Junta os pedaços de uma caixa revelada que o quadro leu partida: a imagem do item pode criar divisórias falsas
  * (gravação 2026-11-29-190317: o cilindro do Mutant Heart Sample partiu a 2x3 em 2x1 + 1x1 + 1x1 + 2x1). Uma caixa
- * acesa no fundo colorido absorve os pedaços abaixo e à direita dela quando eles formam com ela um retângulo exato, de
+ * acesa no fundo colorido, com categoria lida, absorve os pedaços abaixo e à direita dela quando eles formam com ela um retângulo exato, de
  * fundo colorido nos cantos de baixo, e cada pedaço está sem categoria e aceso ou colorido (uma caixa vizinha comum é
  * cinza e não acende). Fica o maior retângulo. `labelOf`: a categoria lida em cada caixa do quadro. */
 export function mergeRevealedPieces(img: Rgba, geom: GridGeometry, boxes: readonly BoxRect[], labelOf: (b: BoxRect) => string | null): BoxRect[] {
@@ -149,7 +149,8 @@ export function mergeRevealedPieces(img: Rgba, geom: GridGeometry, boxes: readon
   const touches = (b: BoxRect, r: BoxRect) => b.col < r.col + r.w && r.col < b.col + b.w && b.row < r.row + r.h && r.row < b.row + b.h
   let out = [...boxes]
   for (const top of [...boxes].sort((a, b) => a.row - b.row || a.col - b.col)) {
-    if (!out.includes(top) || !top.lit || top.clipped || !tinted(top)) continue
+    // o rótulo só existe na caixa de verdade: sem categoria lida, o de cima é um pedaço (a caixa cortada pelo alto)
+    if (!out.includes(top) || !top.lit || top.clipped || labelOf(top) === null || !tinted(top)) continue
     let best: { rect: BoxRect; pieces: BoxRect[] } | null = null
     for (let w = top.w; w <= MAX_ITEM_CELLS; w++) {
       for (let h = top.h; h <= MAX_ITEM_CELLS; h++) {

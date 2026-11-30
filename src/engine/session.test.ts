@@ -281,6 +281,27 @@ it('scan read with twice the cell is not applied even when it repeats', () => {
   expect(get(s, '0,0').label).toBe('Computer Parts')
 })
 
+it('first grid read with half cells and no boxes does not hold the session', () => {
+  // gravação 2026-11-02-160053: abrindo o vendedor, a primeira leitura saiu com meia célula e nenhuma caixa; a sessão
+  // guardava essa célula e recusava todas as leituras certas depois
+  const s = new VendorSession()
+  s.applyScan(makeScan([], [], { x0: 0, y0: 0, pitch: 32, cols: 18, rows: 12 }), NONE, 0)
+  s.applyScan(makeScan(LAYOUT), LABELS, 400) // fora do reticulado anterior: espera a confirmação, como sempre
+  expect(s.applyScan(makeScan(LAYOUT), LABELS, 800)).toBe(true)
+  expect(s.geometry!.pitch).toBe(64)
+  expect(s.boxes.size).toBe(LAYOUT.length)
+})
+
+it('another cell that lasts takes over (the stored one was the wrong read)', () => {
+  const s = new VendorSession()
+  const half = { x0: 0, y0: 0, pitch: 32, cols: 18, rows: 12 }
+  s.applyScan(makeScan([box(0, 0, 2, 2)], [], half), NONE, 0)
+  let applied = false
+  for (let t = 400; t <= 3200; t += 400) applied = s.applyScan(makeScan(LAYOUT), LABELS, t)
+  expect(applied).toBe(true)
+  expect(s.geometry!.pitch).toBe(64)
+})
+
 it('vendor reopened at another resolution takes the new cell', () => {
   const s = new VendorSession()
   s.applyScan(makeScan(LAYOUT), LABELS, 0)
