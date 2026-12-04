@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { boxDisplay, priceTag, RARITY_COLORS, shownList } from './format'
 import type { BoxView } from '../engine/view'
 
-const box = (over: Partial<BoxView>): BoxView => ({ uid: 1, col: 0, row: 0, w: 2, h: 1, clipped: false, label: null, picks: 0, candidates: [], sizeRelaxed: false, revealed: false, price: null, pricedCandidates: null, pricedSizeRelaxed: false, ...over })
+const box = (over: Partial<BoxView>): BoxView => ({ uid: 1, col: 0, row: 0, w: 2, h: 1, clipped: false, label: null, picks: 0, candidates: [], otherMaps: false, revealed: false, price: null, pricedCandidates: null, pricedOtherMaps: false, ...over })
 const cand = (name: string, pct: number, rarity = 5) => ({ itemId: 1, name, pct, rarity, icon: `data/icons/${name}.png` })
 
 describe('boxDisplay', () => {
@@ -87,14 +87,14 @@ describe('boxDisplay with the price switch', () => {
 describe('shownList (the grid and the box panel show the same list)', () => {
   const oil = { itemId: 1, name: 'Oil Drum', pct: 59, rarity: 4, icon: null }
   const fuel = { itemId: 2, name: 'High Energy Fuel', pct: 100, rarity: 5, icon: null }
-  const b = box({ w: 2, h: 2, picks: 1, candidates: [oil], sizeRelaxed: true, price: { gross: 350000, charged: null }, pricedCandidates: [fuel], pricedSizeRelaxed: false })
+  const b = box({ w: 2, h: 2, picks: 1, candidates: [oil], otherMaps: true, price: { gross: 350000, charged: null }, pricedCandidates: [fuel], pricedOtherMaps: false })
 
   it('is the list of the price, with its own size note, when the switch is on and the box has a price', () => {
-    expect(shownList(b, true)).toEqual({ candidates: [fuel], sizeRelaxed: false })
+    expect(shownList(b, true)).toEqual({ candidates: [fuel], otherMaps: false })
   })
 
   it('is the list without price when the switch is off or the box has none', () => {
-    expect(shownList(b, false)).toEqual({ candidates: [oil], sizeRelaxed: true })
-    expect(shownList({ ...b, price: null, pricedCandidates: null, pricedSizeRelaxed: false }, true)).toEqual({ candidates: [oil], sizeRelaxed: true })
+    expect(shownList(b, false)).toEqual({ candidates: [oil], otherMaps: true })
+    expect(shownList({ ...b, price: null, pricedCandidates: null, pricedOtherMaps: false }, true)).toEqual({ candidates: [oil], otherMaps: true })
   })
 })

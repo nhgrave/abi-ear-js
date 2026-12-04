@@ -12,6 +12,7 @@ export const MAX_ANCHOR_CONFLICTS = 0.25 // no encaixe com o layout guardado: at
 export const VANISH_GRACE_MS = 2000 // caixa que some com o lugar vazio (sendo arrastada) é mantida por este tempo
 export const PHASE_TOL = 0.15 // grid deslocado mais que esta fração de célula saiu do reticulado anterior
 export const PITCH_TOL = 0.1 // célula com tamanho diferente deste tanto: leitura errada (ex.: meia célula na rolagem)
+export const PITCH_CONFIRM_MS = 2000 // outra célula só vale depois de lida seguidamente por este tempo
 export const RESTORE_WINDOW_MS = 60000 // caixa removida com resultado: volta a ele se reaparecer igual no mesmo lugar
 export const REFLOW_MIN_CONFLICTS = 2 // caixas vistas sobre caixas guardadas diferentes: o estoque se reorganizou
 export const REFLOW_HOLD_MS = 3000 // espera máxima por uma leitura limpa da reorganização
@@ -145,6 +146,7 @@ export class VendorSession {
   layoutChangedAt = -Infinity
   private layoutDirty = false
   geometry: GridGeometry | null = null
+  private pendingPitch: { pitch: number; since: number } | null = null // outra célula lida, desde quando
   lastSeen: number | null = null
   private prevScan: GridScan | null = null
   private pendingGeometry: GridGeometry | null = null // grid fora do reticulado aguardando confirmação
@@ -266,6 +268,7 @@ export class VendorSession {
     if (off === null) return false
     this.rowOffset = off
     this.prevScan = null // a rolagem desde o último scan não conta: o encaixe já deu a posição
+    this.geometry = null // reaberto, a célula pode ser outra (outra resolução): vale a do próximo scan
     this.layoutDirty = true
     return true
   }
@@ -326,6 +329,15 @@ export class VendorSession {
    * votação do Controller). Devolve false quando o scan fica aguardando confirmação (grid fora do reticulado,
    * reorganização) e as caixas guardadas não mudam. */
   applyScan(scan: GridScan, labels: Labels, nowMs: number, hints: Labels = labels): boolean {
+    // a célula do vendedor não muda com ele aberto: outro tamanho é leitura errada (meia célula na rolagem, o dobro com
+    // caixas de 2 de largura, gravação 2026-11-29-211510) e não mexe nas caixas guardadas, a não ser que dure
+    // PITCH_CONFIRM_MS (a guardada é que estava errada, ou mudou a resolução). Sem caixas guardadas não há o que proteger
+    const p = scan.geometry.pitch
+    if (this.geometry !== null && this.boxes.size > 0 && Math.abs(p - this.geometry.pitch) > PITCH_TOL * this.geometry.pitch) {
+      const since = this.pendingPitch !== null && Math.abs(this.pendingPitch.pitch - p) <= PITCH_TOL * p ? this.pendingPitch.since : nowMs
+      this.pendingPitch = { pitch: p, since }
+      if (nowMs - since < PITCH_CONFIRM_MS) return false
+    } else this.pendingPitch = null
     if (this.offLattice(scan.geometry)) {
       // a rolagem é animada: no meio dela o grid aparece fração de linha fora do lugar (ou é lido com
       // meia célula). Só vale se a próxima leitura confirmar (um aviso no topo da tela empurra o
@@ -353,6 +365,7 @@ export class VendorSession {
     }
     this.prevScan = scan
     this.geometry = scan.geometry
+    this.pendingPitch = null
     this.lastSeen = nowMs
 
     const off = this.rowOffset

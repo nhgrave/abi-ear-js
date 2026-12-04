@@ -109,7 +109,8 @@ describe('price of a box', () => {
   })
 
   it('does not show items of another size when the pools of that price have the sound only in other sizes', () => {
-    // rank() ignora o tamanho quando ele zera a lista: com o preço, isso traria itens que não cabem na caixa
+    // sem o som e o tamanho nas pools do mapa, rank() procura em todos os mapas: com o preço, isso traria itens de outro
+    // mapa enquanto a lista sem preço tem itens deste
     const c = picked()
     const umc = ds.typeIds.get(UMC)!
     const otherSize = [...ds.poolPrices].find((p) => {

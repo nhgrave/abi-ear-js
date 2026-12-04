@@ -5,7 +5,7 @@ import { scan, tooltipsNear } from './vision/grid'
 import type { GridGeometry, GridScan } from './vision/types'
 import { readLabels, type LabelModels } from './vision/label-reader'
 import { vendorTab, type Rgba, type VendorTab } from './vision/vendor-tab'
-import { revealedBoxes, type RevealedBox } from './vision/revealed'
+import { mergeRevealedPieces, revealedBoxes, type RevealedBox } from './vision/revealed'
 import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
 import { redCells } from './vision/lifted'
 import { arrowArea, readTitle, titleSignature } from './vision/tooltip-title'
@@ -93,13 +93,22 @@ export class FramePipeline {
       this.lastGrid = found ? found.geometry : null
       this.lastScan = null
       if (found && rgba) tab = vendorTab(rgba, found.geometry)
-      if (found && tab === 'purchase') this.lastScan = found
-      if (found && rgba && tab === 'purchase') revealed = revealedBoxes(rgba, found.geometry, found.boxes)
       if (found && this.models) {
         const t0 = performance.now()
         labels = readLabels(gray, found.geometry, found.boxes, this.models)
+        if (rgba && tab === 'purchase') {
+          // caixa revelada partida pela imagem do item: os pedaços viram a caixa, com o rótulo relido
+          const read = new Map(labels.map((x) => [`${x.col},${x.row},${x.w},${x.h}`, x.label]))
+          const boxes = mergeRevealedPieces(rgba, found.geometry, found.boxes, (b) => read.get(`${b.col},${b.row},${b.w},${b.h}`) ?? null)
+          if (boxes.length !== found.boxes.length) {
+            found = { ...found, boxes }
+            labels = readLabels(gray, found.geometry, found.boxes, this.models)
+          }
+        }
         labelMs = performance.now() - t0
       }
+      if (found && tab === 'purchase') this.lastScan = found
+      if (found && rgba && tab === 'purchase') revealed = revealedBoxes(rgba, found.geometry, found.boxes)
     }
     const cursor = this.cursor.find(gray, t, this.lastGrid ?? hint)
     let price: FramePrice | null = null

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundTint, boxImage, identify, iconImage, iconScore, ICON_FILL, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
+import { backgroundTint, boxImage, identify, iconImage, iconScore, ICON_FILL, mergeRevealedPieces, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
 import type { BoxRect, GridGeometry } from './types'
 import type { Rgba } from './vendor-tab'
 
@@ -118,3 +118,46 @@ describe('revealedBoxes', () => {
     expect(revealedBoxes(revealed, GEOM, [{ ...lit, clipped: true }])).toEqual([])
   })
 })
+
+describe('mergeRevealedPieces', () => {
+  // gravação 2026-11-29-190317: o cilindro do Mutant Heart Sample cria divisórias falsas e a 2x3 revelada sai em
+  // 2x1 (com o rótulo) + 1x1 + 1x1 + 2x1, sem categoria nos pedaços de baixo
+  const TALL: BoxRect = { col: 0, row: 0, w: 2, h: 2, clipped: false }
+  const pieces = (): BoxRect[] => [
+    { col: 0, row: 0, w: 2, h: 1, clipped: false, lit: true },
+    { col: 0, row: 1, w: 1, h: 1, clipped: false, lit: true },
+    { col: 1, row: 1, w: 1, h: 1, clipped: false },
+  ]
+  const shape = (bs: BoxRect[]) => bs.map((b) => [b.col, b.row, b.w, b.h])
+  const labels = (top: string | null, rest: string | null = null) => (b: BoxRect) => (b.row === 0 ? top : rest)
+
+  it('joins the pieces of a revealed box under its label into the whole box', () => {
+    const img = screen(TALL, BG_PURPLE, icon(4, 64, 64))
+    const merged = mergeRevealedPieces(img, GEOM, pieces(), labels('Uncommon Mystery Cargo'))
+    expect(shape(merged)).toEqual([[0, 0, 2, 2]])
+    expect(merged[0].lit).toBe(true)
+  })
+
+  it('keeps the pieces when the top one has no category (the label is above the screen: the box is cut)', () => {
+    // 190317: com a caixa cortada pelo alto da tela, os pedaços de baixo viravam uma 2x2 inteira, falsa
+    const img = screen(TALL, BG_PURPLE, icon(4, 64, 64))
+    expect(shape(mergeRevealedPieces(img, GEOM, pieces(), labels(null)))).toEqual(shape(pieces()))
+  })
+
+  it('keeps a piece with a category of its own (another box)', () => {
+    const img = screen(TALL, BG_PURPLE, icon(4, 64, 64))
+    expect(shape(mergeRevealedPieces(img, GEOM, pieces(), labels('Uncommon Mystery Cargo', 'Tools')))).toEqual(shape(pieces()))
+  })
+
+  it('keeps the pieces on a gray background (a common box)', () => {
+    const img = screen(TALL, BG_NORMAL, icon(4, 64, 64))
+    expect(shape(mergeRevealedPieces(img, GEOM, pieces(), labels('Uncommon Mystery Cargo')))).toEqual(shape(pieces()))
+  })
+
+  it('keeps the pieces below a revealed box that ends above them (no color at the corners of the whole)', () => {
+    const img = screen(BOX, BG_PURPLE, JACK) // só a 2x1 de cima é revelada
+    const below: BoxRect[] = [{ ...BOX, lit: true }, { col: 0, row: 1, w: 1, h: 1, clipped: false }, { col: 1, row: 1, w: 1, h: 1, clipped: false }]
+    expect(shape(mergeRevealedPieces(img, GEOM, below, labels('Tools')))).toEqual(shape(below))
+  })
+})
+

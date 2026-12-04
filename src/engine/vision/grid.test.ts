@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { extractBoxes, findOverlays, openHorizontal, openVertical, scan, tooltipsNear, type GridGeometry, type GridScan } from './grid'
+import { detectGrid, extractBoxes, findOverlays, openHorizontal, openVertical, scan, tooltipsNear, type GridGeometry, type GridScan } from './grid'
 import { fixturePath, hasFixtures, readGray, readJson } from '../../test-utils/fixtures'
 
 type GoldenScan = {
@@ -243,5 +243,52 @@ describe.skipIf(FRAMES.length === 0)('tooltips next to the cursor (frames betwee
     const geom = golden.full!.geometry
     const [xa, ya] = golden.full!.overlays[0]!
     expect(tooltipsNear(readGray(name), geom, xa - 4 * geom.pitch, ya - 4 * geom.pitch)).toEqual([])
+  })
+})
+
+describe('stock of 2-wide boxes at even columns', () => {
+  // gravação 2026-11-29-211510: quase todo vão entre linhas mede 2 células (dentro de uma caixa não há divisória), e a
+  // célula em dobro explicava quase tantos vãos quanto a certa; só a coluna da direita (caixas 1x2) tem um vão de 1
+  const frame = (rows = 10) => {
+    const w = 760
+    const h = 120 + rows * 64
+    const data = new Uint8Array(w * h).fill(3)
+    const fill = (x: number, y: number, fw: number, fh: number, v: number) => {
+      for (let yy = y; yy < y + fh; yy++) for (let xx = x; xx < x + fw; xx++) data[yy * w + xx] = v
+    }
+    const x0 = 100
+    const y0 = 60
+    fill(x0, y0, 9 * 64, rows * 64, 20) // fundo das caixas
+    for (const c of [0, 2, 4, 6, 8, 9]) fill(x0 + c * 64, y0, 1, rows * 64 + 1, 60) // divisórias verticais
+    for (let r = 0; r <= rows; r += 2) fill(x0, y0 + r * 64, 9 * 64 + 1, 1, 60) // horizontais, a cada 2 linhas
+    return { w, h, data }
+  }
+
+  it('is read with the real cell, not twice it', () => {
+    const g = detectGrid(frame())!
+    expect(g.pitch).toBeCloseTo(64, 0)
+    expect(g.cols).toBe(9)
+    expect(g.rows).toBe(10)
+  })
+
+  it('is read with the real cell when a tooltip covers the right edge of the grid in the middle', () => {
+    const f = frame(8) // a borda aparece em 3 células, some sob o tooltip e volta em mais 2
+    for (let y = 60 + 3 * 64; y < 60 + 6 * 64; y++) for (let x = 100 + 8 * 64 + 20; x < 760; x++) f.data[y * f.w + x] = 3 // fundo do tooltip
+    expect(detectGrid(f)!.pitch).toBeCloseTo(64, 0)
+  })
+
+  it('keeps twice the cell for a tooltip border at half a cell (a tooltip is at most 3 cells tall)', () => {
+    // grid de verdade com célula de 128 e uma borda de tooltip vertical de 3 células de 64 no meio de uma célula
+    const w = 760
+    const h = 760
+    const data = new Uint8Array(w * h).fill(3)
+    const fill = (x: number, y: number, fw: number, fh: number, v: number) => {
+      for (let yy = y; yy < y + fh; yy++) for (let xx = x; xx < x + fw; xx++) data[yy * w + xx] = v
+    }
+    fill(100, 60, 4 * 128, 5 * 128, 20)
+    for (let c = 0; c <= 4; c++) fill(100 + c * 128, 60, 1, 5 * 128 + 1, 60)
+    for (let r = 0; r <= 5; r++) fill(100, 60 + r * 128, 4 * 128 + 1, 1, 60)
+    fill(100 + 128 + 64, 60 + 128, 1, 3 * 64, 150) // borda do tooltip
+    expect(detectGrid({ w, h, data })!.pitch).toBeCloseTo(128, 0)
   })
 })

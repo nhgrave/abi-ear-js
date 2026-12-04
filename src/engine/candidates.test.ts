@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Dataset } from './data/dataset'
 import { fits, priors, rank, type Ranking } from './candidates'
@@ -27,7 +28,8 @@ it('zero weights and missing profile do not crash', () => {
     ],
   })
   expect(names(rank(small, [1], 7, 10, [{ soundId: 3, score: 0.9 }], [1, 1]))).toEqual(['Wrench'])
-  expect(rank(small, [99], 7, 10, [{ soundId: 3, score: 0.9 }], [1, 1]).candidates).toEqual([])
+  expect(rank(small, [99], 7, 10, [{ soundId: 3, score: 0.9 }], [1, 1])).toMatchObject({ otherMaps: true })
+  expect(rank(small, [1], 7, 10, [{ soundId: 4, score: 0.9 }], [1, 1]).candidates).toEqual([])
 })
 
 describe.skipIf(!hasFixtures('merchant.json'))('with the merchant data', () => {
@@ -61,13 +63,14 @@ describe.skipIf(!hasFixtures('merchant.json'))('with the merchant data', () => {
     const lying = rank(ds, [PROFILE], null, null, [{ soundId: 6, score: 0.9 }], [3, 2])
     expect(names(standing)).toContain('Titanium Alloy Plate')
     expect(names(lying)).not.toContain('Titanium Alloy Plate')
-    expect(lying.sizeRelaxed).toBe(false)
+    expect(lying.otherMaps).toBe(false)
   })
 
-  it('box no item fits in its orientation falls back to any size', () => {
+  it('box no item fits in its orientation lists nothing instead of another size', () => {
+    // Desk Clock é 1x2: numa caixa 2x1 o tamanho não pode ser ignorado
     const r = rank(ds, [PROFILE], type('Uncommon Collectibles'), 250000, [{ soundId: 31, score: 0.95 }], [2, 1])
-    expect(names(r)).toEqual(['Desk Clock'])
-    expect(r.sizeRelaxed).toBe(true)
+    expect(names(r)).not.toContain('Desk Clock')
+    expect(r.candidates.every((c) => c.item.size[0] === 2 && c.item.size[1] === 1)).toBe(true)
   })
 
   it('ambiguous result lists all and sums 100', () => {
@@ -87,10 +90,9 @@ describe.skipIf(!hasFixtures('merchant.json'))('with the merchant data', () => {
     expect(names(r)).toEqual(['Desk Clock'])
   })
 
-  it('wrong size is relaxed instead of empty', () => {
+  it('wrong size is never relaxed', () => {
     const r = rank(ds, [PROFILE], type('Uncommon Collectibles'), 250000, [{ soundId: 31, score: 0.95 }], [3, 2])
-    expect(names(r)).toEqual(['Desk Clock'])
-    expect(r.sizeRelaxed).toBe(true)
+    expect(r.candidates).toEqual([])
   })
 
   it('no hits ranks by prior and size', () => {
@@ -118,5 +120,31 @@ describe.skipIf(!hasFixtures('merchant.json'))('with the merchant data', () => {
       for (const pid of family) for (const id of priors(ds, [pid], t, price).keys()) union.add(id)
       expect(new Set(priors(ds, family, t, price).keys())).toEqual(union)
     }
+  })
+})
+
+describe('sound and size missing in the selected map', () => {
+  // a base só tem o Mutant Heart Sample (2x3, som 30) nos modos de infecção (perfis 7, 8 e 10), mas o jogo também o
+  // sorteia no Aeroporto Proibido (gravação 2026-11-08-155416); antes saía o Vase (2x2) com 100%, ignorando o tamanho
+  const ds = new Dataset(JSON.parse(readFileSync('public/data/merchant.json', 'utf8')))
+  const UNCOMMON_MYSTERY_CARGO = 100023
+  const glass = [{ soundId: 30, score: 0.875 }]
+
+  it('searches every map, keeping sound and size', () => {
+    const r = rank(ds, [PROFILE], UNCOMMON_MYSTERY_CARGO, null, glass, [2, 3])
+    expect(names(r)).toEqual(['Mutant Heart Sample'])
+    expect(r.otherMaps).toBe(true)
+  })
+
+  it('searches every map with the price filter too', () => {
+    const r = rank(ds, [PROFILE], UNCOMMON_MYSTERY_CARGO, 270000, glass, [2, 3])
+    expect(names(r)).toEqual(['Mutant Heart Sample'])
+    expect(r.otherMaps).toBe(true)
+  })
+
+  it('stays in the selected map when it has the sound and size', () => {
+    const r = rank(ds, [7], UNCOMMON_MYSTERY_CARGO, null, glass, [2, 3])
+    expect(names(r)).toEqual(['Mutant Heart Sample'])
+    expect(r.otherMaps).toBe(false)
   })
 })

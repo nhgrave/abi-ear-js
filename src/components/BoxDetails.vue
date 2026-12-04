@@ -26,7 +26,7 @@ const money = (v: number) => v.toLocaleString(props.locale === 'pt' ? 'pt-BR' : 
     <p v-if="box.picks === 0">{{ t('panel.notPicked', locale) }}</p>
     <p v-else-if="list.candidates.length === 0">{{ t('panel.none', locale) }}</p>
     <template v-else>
-      <p v-if="list.sizeRelaxed" class="note">{{ t('panel.sizeRelaxed', locale) }}</p>
+      <p v-if="list.otherMaps" class="note">{{ t('panel.otherMaps', locale) }}</p>
       <ul>
         <li v-for="c in list.candidates" :key="c.itemId">
           <img v-if="c.icon" :src="c.icon" alt="" :style="{ borderColor: RARITY_COLORS[c.rarity] ?? '#5a5a5a' }" />

@@ -320,18 +320,18 @@ export class Controller {
         label: b.label,
         picks: b.picks,
         revealed: b.revealedItem !== null,
-        sizeRelaxed: b.ranking?.sizeRelaxed ?? false,
+        otherMaps: b.ranking?.otherMaps ?? false,
         candidates: (b.ranking?.candidates ?? []).map(candidateView),
         price: this.validPrice(b) !== null ? { gross: b.price!.gross, charged: b.price!.charged } : null,
         pricedCandidates: b.pricedRanking && this.validPrice(b) !== null ? b.pricedRanking.candidates.map(candidateView) : null,
-        pricedSizeRelaxed: b.pricedRanking?.sizeRelaxed ?? false,
+        pricedOtherMaps: b.pricedRanking?.otherMaps ?? false,
       })),
     }
   }
 
   private rerank(box: TrackedBox): void {
     const item = box.revealedItem !== null ? this.ds.items.get(box.revealedItem) : undefined
-    if (item) box.ranking = { candidates: [{ item, pct: 100 }], sizeRelaxed: false } // o jogo mostrou o item: não há dúvida
+    if (item) box.ranking = { candidates: [{ item, pct: 100 }], otherMaps: false } // o jogo mostrou o item: não há dúvida
     else box.ranking = rank(this.ds, this.profiles(), this.typeOf(box), null, box.hits(), box.size)
     this.rerankPriced(box)
   }
@@ -348,8 +348,8 @@ export class Controller {
       return
     }
     const priced = rank(this.ds, this.profiles(), this.typeOf(box), price, box.hits(), box.size)
-    // nenhum item do som e do tamanho naquele preço (o rank trocaria por itens de outro tamanho): como sem preço
-    const usable = priced.candidates.length > 0 && (!priced.sizeRelaxed || box.ranking.sizeRelaxed)
+    // nenhum item do som e do tamanho naquele preço neste mapa, que a lista sem preço achou (o rank iria a outros mapas): como sem preço
+    const usable = priced.candidates.length > 0 && (!priced.otherMaps || box.ranking.otherMaps)
     box.pricedRanking = usable ? priced : null
   }
 

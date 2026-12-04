@@ -103,7 +103,7 @@ describe.skipIf(!hasFixtures('merchant.json'))('controller', () => {
     c.onPickup({ kind: 'pickup', t: 99_000, soundId: 31, score: 0.95, hits: [{ soundId: 31, score: 0.95 }] })
     const box = c.session.boxes.get('7,5')!
     expect(box.ranking!.candidates.map((x) => x.item.name)).toContain('Desk Clock')
-    expect(box.ranking!.sizeRelaxed).toBe(false)
+    expect(box.ranking!.otherMaps).toBe(false)
   })
 
   it('click long after last grid is ignored', () => {

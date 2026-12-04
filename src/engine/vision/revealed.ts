@@ -136,6 +136,41 @@ export function identify(box: BoxImage, icons: { itemId: number; image: BoxImage
   return best.score >= MIN_SCORE && best.score - second >= MIN_MARGIN ? best : null
 }
 
+export const MAX_ITEM_CELLS = 3 // maior largura e altura de item na base
+
+/** Junta os pedaços de uma caixa revelada que o quadro leu partida: a imagem do item pode criar divisórias falsas
+ * (gravação 2026-11-29-190317: o cilindro do Mutant Heart Sample partiu a 2x3 em 2x1 + 1x1 + 1x1 + 2x1). Uma caixa
+ * acesa no fundo colorido, com categoria lida, absorve os pedaços abaixo e à direita dela quando eles formam com ela um retângulo exato, de
+ * fundo colorido nos cantos de baixo, e cada pedaço está sem categoria e aceso ou colorido (uma caixa vizinha comum é
+ * cinza e não acende). Fica o maior retângulo. `labelOf`: a categoria lida em cada caixa do quadro. */
+export function mergeRevealedPieces(img: Rgba, geom: GridGeometry, boxes: readonly BoxRect[], labelOf: (b: BoxRect) => string | null): BoxRect[] {
+  const tinted = (b: BoxRect) => backgroundTint(img, geom, b) >= REVEALED_TINT
+  const within = (b: BoxRect, r: BoxRect) => b.col >= r.col && b.row >= r.row && b.col + b.w <= r.col + r.w && b.row + b.h <= r.row + r.h
+  const touches = (b: BoxRect, r: BoxRect) => b.col < r.col + r.w && r.col < b.col + b.w && b.row < r.row + r.h && r.row < b.row + b.h
+  let out = [...boxes]
+  for (const top of [...boxes].sort((a, b) => a.row - b.row || a.col - b.col)) {
+    // o rótulo só existe na caixa de verdade: sem categoria lida, o de cima é um pedaço (a caixa cortada pelo alto)
+    if (!out.includes(top) || !top.lit || top.clipped || labelOf(top) === null || !tinted(top)) continue
+    let best: { rect: BoxRect; pieces: BoxRect[] } | null = null
+    for (let w = top.w; w <= MAX_ITEM_CELLS; w++) {
+      for (let h = top.h; h <= MAX_ITEM_CELLS; h++) {
+        const rect: BoxRect = { col: top.col, row: top.row, w, h, clipped: false, lit: true }
+        if ((w === top.w && h === top.h) || rect.col + w > geom.cols || rect.row + h > geom.rows) continue
+        if (best && w * h <= best.rect.w * best.rect.h) continue
+        const hit = out.filter((b) => touches(b, rect))
+        if (!hit.every((b) => within(b, rect) && !b.clipped)) continue
+        if (hit.reduce((n, b) => n + b.w * b.h, 0) !== w * h) continue // célula incerta ou vazia dentro
+        const pieces = hit.filter((b) => b !== top)
+        if (!pieces.every((b) => labelOf(b) === null && (b.lit || tinted(b)))) continue
+        if (!tinted(rect)) continue
+        best = { rect, pieces }
+      }
+    }
+    if (best) out = [...out.filter((b) => b !== top && !best!.pieces.includes(b)), best.rect]
+  }
+  return out.sort((a, b) => a.row - b.row || a.col - b.col)
+}
+
 /** Caixa revelada achada num quadro, em células da tela, com a imagem dela para comparar com os ícones. */
 export type RevealedBox = { col: number; row: number; w: number; h: number; image: BoxImage }
 
