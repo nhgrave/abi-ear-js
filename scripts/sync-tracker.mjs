@@ -4,7 +4,8 @@
 //
 // O abi-tracker entrega os dados codificados e os decodifica no navegador. O script abre a página num Chromium sem
 // tela e pede os arquivos ao carregador da própria página (`window.StaticGameData.loadJson`), sem decodificar nada
-// por conta própria. Os nomes vêm da tradução em inglês do site, e a tabela mapa/modo -> perfil vem do script da página.
+// por conta própria. O catálogo vem da configuração da página; o índice de itens e a lista de sons, dos atributos
+// `data-item-index-url` e `data-merchant-audio-url` (desde a base .24 a página não os baixa direto). Os nomes vêm da tradução em inglês do site, e a tabela mapa/modo -> perfil vem do script da página.
 //
 // Uso: node scripts/sync-tracker.mjs [pasta de destino, padrão public/data]
 // Chromium: o do Playwright (`npx playwright-core install chromium`) ou outro em CHROMIUM_PATH.
@@ -139,6 +140,11 @@ export async function fetchTracker() {
         if (!url) throw new Error(`a página não carregou ${what} (o site mudou?)`)
         return url
       }
+      const attr = (name, what) => {
+        const url = document.querySelector(`[data-${name}]`)?.getAttribute(`data-${name}`)
+        if (!url) throw new Error(`a página não indica ${what} (o site mudou?)`)
+        return url
+      }
       const load = (url) => window.StaticGameData.loadJson(url)
       const getJson = async (url) => (await fetch(url)).json()
       const getText = async (url) => (await fetch(url)).text()
@@ -148,8 +154,8 @@ export async function fetchTracker() {
         dataVersion: cfg.dataVersion,
         cdnBase: cfg.cdnBase,
         catalog: await load(cfg.dataUrl),
-        index: await load(find(/\/data\/items\/index\.json/, 'o índice de itens')),
-        audio: await load(find(/\/data\/merchant\/audio\.json/, 'a lista de sons')),
+        index: await load(attr('item-index-url', 'o índice de itens')),
+        audio: await load(attr('merchant-audio-url', 'a lista de sons')),
         localization: await getJson(find(/\/localization\/game\/en\.json/, 'a tradução em inglês')),
         merchantJs: await getText(merchantJs),
       }

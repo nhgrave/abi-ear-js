@@ -219,8 +219,10 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   mesmas caixas, e o replay ancorou errado já na rolagem do começo (13 pegadas na caixa errada, 15 sem caixa; o ao
   vivo acertou as 29, por ter analisado outros quadros). Ideia: casar também os rótulos lidos (a categoria) no
   cálculo da rolagem.
-- [ ] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não carrega mais `data/items/index.json`
-  (o catálogo ainda vem por `cfg.dataUrl`). A base nova é a 1.0.0.151.24.
+- [x] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não baixa mais `data/items/index.json` e
+  `data/merchant/audio.json` direto; os endereços agora estão nos atributos `data-item-index-url` e
+  `data-merchant-audio-url`, e o carregador da página ainda os lê. Corrigido em 03/12. A base 1.0.0.151.24 é igual à
+  .17 em tudo (itens, pools, pesos, preços, sons e ícones); só mudam a versão e a data da extração.
 - [x] Base 1.0.0.151.17 (27/10) do abi-tracker, que substitui o abibuilder.com como fonte (`scripts/sync-tracker.mjs`).
   A extração reproduz a base antiga campo a campo; o que mudou é do jogo: pesos dos itens em 42 dos 82 grupos (158
   dos 242 pools), o Double-Neck Lute fora de um pool da Mystery Cargo de 70.000, e os perfis sem mapa 6 e 9 (com 68
