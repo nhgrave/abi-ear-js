@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Dataset } from './dataset'
 
-// a base publicada (1.0.0.151.17); o perfil 5 é Northridge/TV Station/Aeroporto no modo Proibido
+// a base publicada (1.0.0.151.24); o perfil 5 é Northridge/TV Station/Aeroporto no modo Proibido
 const ds = new Dataset(JSON.parse(readFileSync('public/data/merchant.json', 'utf8')))
 const type = (name: string) => ds.typeIds.get(name)!
 
