@@ -43,6 +43,25 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
    `build-digits.sh --except <rec>` then `probe.sh <rec> prices` (the `gabarito:` line), then rebuild with all.
 6. Engine fix: failing unit test first (session/grid tests), then `replay.sh all --base <last round>`.
 7. Report with the summary numbers; say which differences are improvements and which are regressions.
+8. End the report with **Correções propostas** (below), even when the answer is "nenhuma".
+
+## Proposed fixes (end of every recording report)
+Every analysis ends with a section titled **Correções propostas**, in the author's language. One item per problem
+found, most harmful first (a pickup on the wrong box, a candidate list that misleads, then missing data, then cosmetic):
+
+- **Problema:** what went wrong, when (UTC time of the frame/pickup) and how many pickups, boxes or prices it hit.
+- **Causa provável:** where it comes from (file/function, e.g. `estimateRowShift` in `session.ts`), and the evidence:
+  the frame looked at, the probe output, the numbers. Say "não confirmada" when it is a guess.
+- **Correção:** what to change. When there are options, recommend one and say why.
+- **Como medir:** the unit test that would fail first, and the replay round to compare (`replay.sh <rec>` or
+  `replay.sh all --base <last round>`), with the number that should move.
+- **Origem:** page (engine, vision, data or model) or recording/game (dropped frames, a game screen the page does not
+  know). Problems that are not the page's go in the section too, marked "sem correção na página", with any
+  workaround for the author (e.g. record again).
+
+If nothing went wrong, write "Nenhuma: …" with the one line that shows it, such as "44 de 44 iguais ao vivo fora do buraco
+de 9,6 s do gravador". Propose and wait: do not start a fix the author has not asked for. Open items the author
+accepts go to `docs/superpowers/next-steps.md`.
 
 ## Reading the results
 - `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a
@@ -74,6 +93,8 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
   that was bought: check that the item was among the page's candidates for that box.
 
 ## Common mistakes
+- Frame names are absolute epoch ms (e.g. `1796596071429`), not ms from the start: `probe.sh timeline` and
+  `gaps.sh` take those numbers as `from`/`to`.
 - A round takes 10–15 min (frames are read from the Windows disk): run it in the background and wait for the
   notification. Stop a stale round (TaskStop) before starting another after a code change; `replay.sh` refuses to
   start while replays run.
