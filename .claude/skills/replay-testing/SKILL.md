@@ -72,7 +72,7 @@ accepts go to `docs/superpowers/next-steps.md`.
 - `? (no-frame)`: the recording has no frame in the window before the sound (`gaps.sh`); it cannot be judged.
 - `moving` on one side and a box on the other is usually frame timing (live and replay analyze different frames).
 - `caixas reveladas identificadas`: boxes the game revealed (rarity background, item picture) matched to an item
-  icon. Only 2026-11-07-160851, 2026-11-14-002830 (Ni-Cd Battery Pack, Space Lab Toybox) 2026-11-29-190317 (Titanium Alloy Plate, Mutant Heart Sample) and 2026-12-06-192751 (T-147 Individual Communication Device, Gold Bracelet) have them; any identification elsewhere is a false positive. 2026-11-08-155416 has
+  icon. Only 2026-11-07-160851, 2026-11-14-002830 (Ni-Cd Battery Pack, Space Lab Toybox) 2026-11-29-190317 (Titanium Alloy Plate, Mutant Heart Sample) and 2026-12-06-192751 (T-147 Individual Communication Device, Gold Bracelet) have them (2026-12-20-190538 has 2 gold reveals the page still misses); any identification elsewhere is a false positive. 2026-11-08-155416 has
   *quality* reveals ("Qualidade ... revelada": rarity background, generic crate, no item picture): 0 expected there.
 - `preços: N gravados em M caixas, K fora das pools, de T tooltips lidos`: T = frames whose tooltip next to the
   cursor gave a price (Purchase tab only), N = prices written on a box (once per box per scan), K = written prices with no pool for that
