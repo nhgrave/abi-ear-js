@@ -5,7 +5,7 @@ import { scan, tooltipsNear } from './vision/grid'
 import type { GridGeometry, GridScan } from './vision/types'
 import { readLabels, type LabelModels } from './vision/label-reader'
 import { vendorTab, type Rgba, type VendorTab } from './vision/vendor-tab'
-import { mergeRevealedPieces, revealedBoxes, type RevealedBox } from './vision/revealed'
+import { joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, type RevealedBox } from './vision/revealed'
 import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
 import { redCells } from './vision/lifted'
 import { arrowArea, readTitle, titleSignature } from './vision/tooltip-title'
@@ -97,6 +97,19 @@ export class FramePipeline {
         const t0 = performance.now()
         labels = readLabels(gray, found.geometry, found.boxes, this.models)
         if (rgba && tab === 'purchase') {
+          // caixa revelada pelo contorno claro: as divisórias fracas de dentro dela e a imagem do item a partem em
+          // pedaços e células incertas; vira a caixa inteira se o rótulo dela for lido (gravação 2026-12-20-190538)
+          const outlined = outlinedRevealed(gray, rgba, found.geometry)
+          if (outlined.length > 0) {
+            const joined = joinOutlined(found, outlined)
+            if (joined !== found) {
+              const relabeled = readLabels(gray, joined.geometry, joined.boxes, this.models)
+              const unread = outlined.filter((o) => !relabeled.some((x) => x.col === o.col && x.row === o.row && x.w === o.w && x.h === o.h && x.label !== null))
+              const kept = unread.length === 0 ? joined : joinOutlined(found, outlined.filter((o) => !unread.includes(o)))
+              if (kept !== found) labels = kept === joined ? relabeled : readLabels(gray, kept.geometry, kept.boxes, this.models)
+              found = kept
+            }
+          }
           // caixa revelada partida pela imagem do item: os pedaços viram a caixa, com o rótulo relido
           const read = new Map(labels.map((x) => [`${x.col},${x.row},${x.w},${x.h}`, x.label]))
           const boxes = mergeRevealedPieces(rgba, found.geometry, found.boxes, (b) => read.get(`${b.col},${b.row},${b.w},${b.h}`) ?? null)

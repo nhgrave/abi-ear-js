@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundTint, boxImage, identify, iconImage, iconScore, ICON_FILL, mergeRevealedPieces, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
-import type { BoxRect, GridGeometry } from './types'
+import { backgroundTint, boxImage, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
+import { rgbaToGray, type Gray } from './image'
+import type { BoxRect, GridGeometry, GridScan } from './types'
 import type { Rgba } from './vendor-tab'
 
 const GEOM: GridGeometry = { x0: 10, y0: 10, pitch: 64, cols: 3, rows: 2 }
@@ -161,3 +162,81 @@ describe('mergeRevealedPieces', () => {
   })
 })
 
+
+describe('outlinedRevealed', () => {
+  // gravação 2026-12-20-190538: dentro da caixa revelada o jogo desenha as divisórias de cada célula, fracas (cinza
+  // ~60, como as divisórias entre caixas comuns), e em volta dela um contorno claro (~125). A imagem do item apaga
+  // parte das divisórias internas: a 3x2 do rolo e a 2x3 da ferramenta saíam em pedaços em L, incertos
+  const G: GridGeometry = { x0: 10, y0: 10, pitch: 64, cols: 6, rows: 3 }
+  const REVEALED: BoxRect = { col: 1, row: 0, w: 3, h: 2, clipped: false }
+  const GOLD: [number, number, number] = [52, 36, 12]
+  const GRAY: [number, number, number] = [31, 31, 31]
+
+  type Opts = { tint?: [number, number, number]; outline?: boolean; cover?: [number, number, number, number] }
+  /** Grade 6x3 com divisórias fracas em toda célula; a caixa revelada com fundo colorido, contorno claro e uma imagem
+   * clara no meio que apaga as divisórias internas por onde passa. `cover`: um retângulo escuro por cima (tooltip). */
+  function frame({ tint = GOLD, outline = true, cover }: Opts = {}): { gray: Gray; img: Rgba } {
+    const W = 420
+    const H = 220
+    const data = new Uint8ClampedArray(W * H * 4)
+    const p = G.pitch
+    const [bx0, by0] = [G.x0 + REVEALED.col * p, G.y0 + REVEALED.row * p]
+    const [bx1, by1] = [bx0 + REVEALED.w * p, by0 + REVEALED.h * p]
+    const onLine = (v: number, o: number) => Math.abs((((v - o) % p) + p) % p) < 1.5 || Math.abs((((v - o) % p) + p) % p - p) < 1.5
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const inGrid = x >= G.x0 && y >= G.y0 && x <= G.x0 + G.cols * p && y <= G.y0 + G.rows * p
+      const inBox = x >= bx0 && x <= bx1 && y >= by0 && y <= by1
+      let px: number[] = inBox ? [...tint] : [...GRAY]
+      if (inGrid && (onLine(x, G.x0) || onLine(y, G.y0))) px = [60, 60, 60]
+      const edge = inBox && (Math.abs(x - bx0) < 1.5 || Math.abs(x - bx1) < 1.5 || Math.abs(y - by0) < 1.5 || Math.abs(y - by1) < 1.5)
+      if (outline && edge) px = [125, 125, 125]
+      // a imagem do item: elipse clara no centro, 80% da caixa
+      const [cx, cy, rx, ry] = [(bx0 + bx1) / 2, (by0 + by1) / 2, 0.4 * (bx1 - bx0), 0.4 * (by1 - by0)]
+      if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1) px = [200, 180, 150]
+      if (cover && x >= cover[0] && y >= cover[1] && x < cover[2] && y < cover[3]) px = [8, 8, 8]
+      data.set([px[0], px[1], px[2], 255], (y * W + x) * 4)
+    }
+    return { gray: rgbaToGray(data, W, H), img: { w: W, h: H, data } }
+  }
+  const shape = (bs: BoxRect[]) => bs.map((b) => [b.col, b.row, b.w, b.h])
+
+  it('finds the revealed box by its bright outline, whatever the faint lines inside it say', () => {
+    const { gray, img } = frame()
+    expect(shape(outlinedRevealed(gray, img, G))).toEqual([[1, 0, 3, 2]])
+  })
+
+  it('finds nothing on a gray background (a common box with a bright border) or without the outline', () => {
+    expect(outlinedRevealed(frame({ tint: GRAY }).gray, frame({ tint: GRAY }).img, G)).toEqual([])
+    expect(outlinedRevealed(frame({ outline: false }).gray, frame({ outline: false }).img, G)).toEqual([])
+  })
+
+  it('finds nothing when something covers part of the outline (a tooltip)', () => {
+    const { gray, img } = frame({ cover: [180, 40, 300, 120] })
+    expect(outlinedRevealed(gray, img, G)).toEqual([])
+  })
+
+  it('replaces the pieces and uncertain cells inside the outline by the whole box, lit', () => {
+    const pieces: BoxRect[] = [
+      { col: 0, row: 0, w: 1, h: 2, clipped: false },
+      { col: 1, row: 1, w: 1, h: 1, clipped: false },
+      { col: 3, row: 0, w: 1, h: 1, clipped: false, lit: true },
+      { col: 4, row: 0, w: 2, h: 2, clipped: false },
+    ]
+    const scan: GridScan = { geometry: G, boxes: pieces, uncertain: new Set(['1,0', '2,0', '2,1', '3,1']), overlays: [] }
+    const joined = joinOutlined(scan, [REVEALED])
+    expect(shape(joined.boxes)).toEqual([[0, 0, 1, 2], [1, 0, 3, 2], [4, 0, 2, 2]])
+    expect(joined.boxes.find((b) => b.col === 1)?.lit).toBe(true)
+    expect([...joined.uncertain]).toEqual([])
+  })
+
+  it('keeps the scan when a box crosses the outline (the read is not a revealed box)', () => {
+    const crossing: BoxRect[] = [{ col: 3, row: 0, w: 2, h: 1, clipped: false }]
+    const scan: GridScan = { geometry: G, boxes: crossing, uncertain: new Set(), overlays: [] }
+    expect(shape(joinOutlined(scan, [REVEALED]).boxes)).toEqual([[3, 0, 2, 1]])
+  })
+
+  it('keeps the scan when a tooltip lies over the box', () => {
+    const scan: GridScan = { geometry: G, boxes: [], uncertain: new Set(['1,0']), overlays: [[150, 60, 260, 120]] }
+    expect(joinOutlined(scan, [REVEALED])).toBe(scan)
+  })
+})

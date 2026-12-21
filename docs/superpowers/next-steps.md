@@ -219,6 +219,17 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   mesmas caixas, e o replay ancorou errado já na rolagem do começo (13 pegadas na caixa errada, 15 sem caixa; o ao
   vivo acertou as 29, por ter analisado outros quadros). Ideia: casar também os rótulos lidos (a categoria) no
   cálculo da rolagem.
+  Em 20/12 `estimateRowShift` passou a casar a categoria lida (uma caixa só casa com outra da mesma categoria ou sem
+  categoria lida), o que resolveu a 2026-11-29-190317 (colunas de 2x3 a cada 3 linhas). Falta medir a 211510, que
+  não está nas rodadas.
+- [x] Caixas reveladas pelo contorno claro (20/12, gravação 2026-12-20-190538): dentro da revelada o jogo desenha as
+  divisórias fracas de cada célula e em volta um contorno claro; a imagem do item apaga parte das de dentro e a caixa
+  saía em pedaços incertos. `outlinedRevealed`/`joinOutlined` acham a caixa pelo contorno. Ganhos: Sound-Muffling
+  Cotton (190538), Car Battery (214632), Mutant Heart Sample 1 min antes (190317); sem mudança nas outras 11.
+- [ ] Caixas reveladas que o ícone não identifica: o Hydraulic Expander (190538) bate 0,47 com folga de 0,24 (o
+  ícone da base tem 43x64 e é outra imagem; não há ícone maior no abi-assets) e o Gold Cube 1x1 (214632) bate 0,58
+  com folga de 0,06 (o rótulo cobre a imagem; outros itens dourados ficam perto). Ideia: aceitar nota menor quando a
+  folga é grande, medindo falsos positivos nas rodadas.
 - [x] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não baixa mais `data/items/index.json` e
   `data/merchant/audio.json` direto; os endereços agora estão nos atributos `data-item-index-url` e
   `data-merchant-audio-url`, e o carregador da página ainda os lê. Corrigido em 03/12. A base 1.0.0.151.24 é igual à
