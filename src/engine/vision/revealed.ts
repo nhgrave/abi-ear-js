@@ -2,7 +2,8 @@
  * misteriosas de qualidade Roxa"), a caixa ganha o fundo da cor da raridade e a imagem do item, desenhada com 80% do
  * tamanho da caixa e centralizada (medido na gravação 2026-11-07-160851). A imagem é comparada com os ícones dos itens
  * possíveis: o que bate com folga é o item da caixa. */
-import { cellOrigin, type BoxRect, type GridGeometry } from './types'
+import { cellKey, cellOrigin, type BoxRect, type GridGeometry, type GridScan } from './types'
+import type { Gray } from './image'
 import type { Rgba } from './vendor-tab'
 
 export const SIG_CELL = 48 // px por célula na comparação (a 32 a folga entre o item certo e o segundo cai um pouco)
@@ -179,4 +180,95 @@ export function revealedBoxes(img: Rgba, geom: GridGeometry, boxes: readonly Box
   return boxes
     .filter((b) => b.lit && !b.clipped && backgroundTint(img, geom, b) >= REVEALED_TINT)
     .map((b) => ({ col: b.col, row: b.row, w: b.w, h: b.h, image: boxImage(img, geom, b) }))
+}
+
+// O contorno da caixa revelada (gravação 2026-12-20-190538): linha fina de cinza ~125 com ~30–50 dos dois lados. As
+// divisórias de dentro dela e as entre caixas comuns ficam em ~60 (contraste ~30), e a imagem do item, larga, não tem
+// contraste de linha. Medido lá: 1,0 nos lados das duas reveladas, no máximo 0,3 em qualquer outra divisória.
+export const OUTLINE_LEVEL = 95 // pico mínimo da linha
+export const OUTLINE_CONTRAST = 40 // pico menos o mais claro dos dois lados, a 3 px dele
+export const OUTLINE_FILL = 0.8 // fração do lado (fora das pontas) em que a linha aparece
+
+/** Fração de um lado de célula com a linha clara do contorno: `vertical` em x = at, de `from` a `to` em y (ou o
+ * contrário). As pontas (10% de cada lado) ficam de fora: lá a linha cruza a outra divisória. */
+function outlineFill(gray: Gray, vertical: boolean, at: number, from: number, to: number, pitch: number): number {
+  const G = (u: number, v: number) => {
+    const [x, y] = vertical ? [u, v] : [v, u]
+    return x < 0 || y < 0 || x >= gray.w || y >= gray.h ? 0 : gray.data[y * gray.w + x]
+  }
+  const a = Math.round(at)
+  let ok = 0
+  let n = 0
+  for (let s = Math.ceil(from + 0.1 * pitch); s < to - 0.1 * pitch; s++) {
+    let best = -1
+    let d0 = 0
+    for (let d = -2; d <= 2; d++) {
+      const v = G(a + d, s)
+      if (v > best) [best, d0] = [v, d]
+    }
+    n++
+    if (best >= OUTLINE_LEVEL && best - Math.max(G(a + d0 - 3, s), G(a + d0 + 3, s)) >= OUTLINE_CONTRAST) ok++
+  }
+  return n ? ok / n : 0
+}
+
+/** As caixas reveladas inteiras achadas pelo contorno claro: começam numa célula com o contorno à esquerda e em cima,
+ * vão até o primeiro contorno à direita e embaixo, e só valem com o contorno nos quatro lados inteiros e o fundo
+ * colorido. As divisórias fracas de dentro (que a imagem do item apaga em parte) não contam. */
+export function outlinedRevealed(gray: Gray, img: Rgba, geom: GridGeometry): BoxRect[] {
+  const { x0, y0, pitch: p, cols, rows } = geom
+  const memo = new Map<string, boolean>()
+  const lit = (vertical: boolean, line: number, cell: number) => {
+    const k = `${vertical ? 'v' : 'h'}${line},${cell}`
+    let v = memo.get(k)
+    if (v === undefined) {
+      v = vertical
+        ? outlineFill(gray, true, x0 + line * p, y0 + cell * p, y0 + (cell + 1) * p, p) >= OUTLINE_FILL
+        : outlineFill(gray, false, y0 + line * p, x0 + cell * p, x0 + (cell + 1) * p, p) >= OUTLINE_FILL
+      memo.set(k, v)
+    }
+    return v
+  }
+  const out: BoxRect[] = []
+  const inside = (c: number, r: number) => out.some((b) => c >= b.col && r >= b.row && c < b.col + b.w && r < b.row + b.h)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (inside(c, r) || !lit(true, c, r) || !lit(false, r, c)) continue
+      let w = 0
+      for (let k = 1; k <= MAX_ITEM_CELLS && c + k <= cols && lit(false, r, c + k - 1); k++) if (lit(true, c + k, r)) { w = k; break }
+      let h = 0
+      for (let k = 1; k <= MAX_ITEM_CELLS && r + k <= rows && lit(true, c, r + k - 1); k++) if (lit(false, r + k, c)) { h = k; break }
+      if (!w || !h) continue
+      let closed = true
+      for (let i = 0; i < w && closed; i++) closed = lit(false, r, c + i) && lit(false, r + h, c + i)
+      for (let j = 0; j < h && closed; j++) closed = lit(true, c, r + j) && lit(true, c + w, r + j)
+      const rect: BoxRect = { col: c, row: r, w, h, clipped: false, lit: true }
+      if (closed && backgroundTint(img, geom, rect) >= REVEALED_TINT) out.push(rect)
+    }
+  }
+  return out
+}
+
+/** O quadro com cada caixa revelada achada pelo contorno no lugar dos pedaços e células incertas dentro dela. Uma
+ * caixa lida que atravessa o contorno desfaz aquela troca (a leitura não fecha com uma caixa revelada), e um tooltip
+ * por cima também (a imagem da caixa estaria coberta). */
+export function joinOutlined(scan: GridScan, rects: readonly BoxRect[]): GridScan {
+  let boxes = [...scan.boxes]
+  const uncertain = new Set(scan.uncertain)
+  let changed = false
+  for (const rect of rects) {
+    const within = (b: BoxRect) => b.col >= rect.col && b.row >= rect.row && b.col + b.w <= rect.col + rect.w && b.row + b.h <= rect.row + rect.h
+    const touches = (b: BoxRect) => b.col < rect.col + rect.w && rect.col < b.col + b.w && b.row < rect.row + rect.h && rect.row < b.row + b.h
+    const [ox, oy] = cellOrigin(scan.geometry, rect.col, rect.row)
+    const [ex, ey] = [ox + rect.w * scan.geometry.pitch, oy + rect.h * scan.geometry.pitch]
+    if (scan.overlays.some(([xa, ya, xb, yb]) => xa < ex && ox < xb && ya < ey && oy < yb)) continue // tooltip por cima
+    const hit = boxes.filter(touches)
+    if (!hit.every(within)) continue
+    boxes = [...boxes.filter((b) => !hit.includes(b)), { ...rect, clipped: false, lit: true }]
+    for (let c = rect.col; c < rect.col + rect.w; c++) for (let r = rect.row; r < rect.row + rect.h; r++) uncertain.delete(cellKey(c, r))
+    changed = true
+  }
+  if (!changed) return scan
+  boxes.sort((a, b) => a.row - b.row || a.col - b.col)
+  return { ...scan, boxes, uncertain }
 }

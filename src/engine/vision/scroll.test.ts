@@ -39,3 +39,26 @@ it('two shifts explaining the same number of boxes is ambiguous', () => {
   const curr = parse('4,0,2x2 0,1,2x2 2,1,2x2 6,1,2x2 4,2,2x2 0,3,2x2 2,3,2x3 6,3,3x2')
   expect(estimateRowShift(prev, curr)).toBeNull()
 })
+
+it('uses the categories read to tell apart rows of boxes with the same shapes', () => {
+  // gravação 2026-11-29-190317, 22:03:24: colunas de 2x3 que se repetem a cada 3 linhas; rolar 3 linhas ou não rolar
+  // explica as mesmas formas, e só a categoria de cada caixa diz qual foi
+  const cats = ['Mystery Cargo', 'Uncommon Mystery Cargo', 'Rare Mystery Cargo']
+  const grid = (rows: number[], cat: (col: number, row: number) => string) => {
+    const boxes: BoxRect[] = []
+    const labels = new Map<string, string>()
+    for (const r of rows) for (const c of [0, 2, 4]) {
+      boxes.push(b(c, r, 2, 3))
+      labels.set(`${c},${r}`, cat(c, r))
+    }
+    return { boxes, labels }
+  }
+  const content = (c: number, r: number) => cats[(c / 2 + r / 3) % 3] // categoria pela posição no estoque
+  const prev = grid([0, 3, 6], (c, r) => content(c, r))
+  const curr = grid([0, 3, 6], (c, r) => content(c, r + 3)) // rolou 3 linhas: a linha 3 do estoque está no alto
+  expect(estimateRowShift(prev.boxes, curr.boxes)).toBe(0) // só pelas formas: não rolou (errado)
+  expect(estimateRowShift(prev.boxes, curr.boxes, undefined, prev.labels, curr.labels)).toBe(-3)
+  // categoria não lida (null) não impede o casamento
+  const unread = new Map([...curr.labels].map(([k, v]) => [k, k.startsWith('0,') ? null : v]))
+  expect(estimateRowShift(prev.boxes, curr.boxes, undefined, prev.labels, unread)).toBe(-3)
+})

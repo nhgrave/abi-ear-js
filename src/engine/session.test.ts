@@ -453,3 +453,24 @@ describe('price of a tracked box', () => {
     expect(new TrackedBox(0, 0, 2, 2).price).toBeNull()
   })
 })
+
+it('follows a scroll in a repetitive stock by the categories read (passed as hints, like the controller does)', () => {
+  // gravação 2026-11-29-190317, 22:03:24: colunas de 2x3 que se repetem a cada 3 linhas; só a categoria diz que rolou
+  const cats = ['Mystery Cargo', 'Uncommon Mystery Cargo', 'Rare Mystery Cargo']
+  const g: GridGeometry = { x0: 0, y0: 0, pitch: 64, cols: 9, rows: 9 }
+  const view = (top: number) => {
+    const boxes: BoxRect[] = []
+    const hints: [number, number, string][] = []
+    for (const r of [0, 3, 6]) for (const c of [0, 2, 4]) {
+      boxes.push(box(c, r, 2, 3))
+      hints.push([c, r, cats[(c / 2 + (r + top) / 3) % 3]])
+    }
+    return { scan: makeScan(boxes, [], g), hints: labelMap(hints) }
+  }
+  const s = new VendorSession()
+  const a = view(0)
+  s.applyScan(a.scan, NONE, 0, a.hints)
+  const b = view(3)
+  s.applyScan(b.scan, NONE, 400, b.hints)
+  expect(s.rowOffset).toBe(3)
+})

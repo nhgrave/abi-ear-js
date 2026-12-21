@@ -149,6 +149,7 @@ export class VendorSession {
   private pendingPitch: { pitch: number; since: number } | null = null // outra célula lida, desde quando
   lastSeen: number | null = null
   private prevScan: GridScan | null = null
+  private prevLabels: Labels | null = null // categorias lidas no prevScan, para casar a rolagem
   private pendingGeometry: GridGeometry | null = null // grid fora do reticulado aguardando confirmação
   private removed = new Map<string, [number, TrackedBox]>() // chave -> (quando, caixa)
   private pendingLayout: string | null = null // reorganização aguardando confirmação
@@ -355,7 +356,7 @@ export class VendorSession {
     this.pendingGeometry = null
     const offsetBefore = this.rowOffset
     if (this.prevScan !== null) {
-      const k = estimateRowShift(this.prevScan.boxes, scan.boxes)
+      const k = estimateRowShift(this.prevScan.boxes, scan.boxes, undefined, this.prevLabels ?? undefined, hints)
       if (k !== null) this.rowOffset -= k
       else this.relocate(scan, this.prevScan)
     }
@@ -364,6 +365,7 @@ export class VendorSession {
       this.layoutDirty = false
     }
     this.prevScan = scan
+    this.prevLabels = hints
     this.geometry = scan.geometry
     this.pendingPitch = null
     this.lastSeen = nowMs
