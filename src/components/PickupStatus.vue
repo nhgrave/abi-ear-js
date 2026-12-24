@@ -17,18 +17,24 @@ const alerts = computed(() => order.filter((k) => props.health[k].level === 'yel
 </script>
 
 <template>
-  <!-- o elemento fica sempre na página: o leitor de tela só anuncia mudanças de uma região que já existe -->
-  <div class="status" role="status">
-    <p :class="{ warn: lastPickup?.outcome === 'unassigned' }">{{ pickupText }}</p>
-    <p v-for="k in alerts" :key="k" :class="health[k].level">
-      <strong>{{ t(`ind.${k}` as MessageKey, locale) }}:</strong> {{ t(health[k].reason as MessageKey, locale) }}
+  <!-- as regiões ficam sempre na página (o leitor de tela só anuncia mudanças de uma região que já existe), uma para
+       a pegada e outra para os avisos: juntas, cada aviso que muda faria reler a pegada. Os avisos ficam na mesma
+       linha da pegada, para não empurrar o grid para baixo quando aparecem -->
+  <div class="status">
+    <p role="status" :class="{ warn: lastPickup?.outcome === 'unassigned' }">{{ pickupText }}</p>
+    <p role="status" class="alerts">
+      <span v-for="k in alerts" :key="k" :class="health[k].level">
+        <strong>{{ t(`ind.${k}` as MessageKey, locale) }}:</strong> {{ t(health[k].reason as MessageKey, locale) }}
+      </span>
     </p>
   </div>
 </template>
 
 <style scoped>
-.status { display: grid; gap: 4px; margin-bottom: 8px; font-size: 14px; }
+.status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; min-height: 1.5em; margin-bottom: 8px; font-size: 14px; }
 p { margin: 0; }
+.alerts { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.alerts:empty { display: none; }
 .warn, .yellow { color: var(--yellow); }
 .red { color: var(--red); }
 </style>

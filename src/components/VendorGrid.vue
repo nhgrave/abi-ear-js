@@ -26,7 +26,7 @@ const title = (b: BoxView, text: string, pct: number | null) =>
 // o nome do botão para leitor de tela: onde a caixa está e o que o desenho dela mostra
 const ariaLabel = (b: BoxView, d: BoxDisplay) =>
   [
-    t('grid.box', props.locale, { r: b.row + 1, c: b.col + 1 }),
+    t('grid.box', props.locale, { r: b.row - first.value + 1, c: b.col + 1 }), // linha na tela: a de conteúdo pode ser negativa
     d.hint ? t('grid.hint', props.locale) : '',
     title(b, d.text === '?' ? t('grid.unknown', props.locale) : d.text, d.pct),
     d.count > 1 ? t('grid.others', props.locale, { n: d.count - 1 }) : '',
@@ -134,7 +134,7 @@ watch(
 .box.short.tagged .badge, .box.short.tagged .price { top: 1px; padding: 1px 3px; }
 .pct { font-size: 1.3em; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
 .name { hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: var(--lines); -webkit-box-orient: vertical; overflow: hidden; }
-.box.hint .name { font-size: 0.83em; }
+.box.hint .name { font-size: max(9.5px, 0.83em); }
 /* grid muito estreito: só cabe uma linha de nome nas caixas de uma linha */
 @container (max-width: 480px) { .box.short .name { -webkit-line-clamp: 1; } }
 </style>
