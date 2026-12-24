@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxDisplay, priceTag, RARITY_COLORS, shownList } from './format'
+import { boxDisplay, pctLabel, priceTag, RARITY_COLORS, shownList } from './format'
 import type { BoxView } from '../engine/view'
 
 const box = (over: Partial<BoxView>): BoxView => ({ uid: 1, col: 0, row: 0, w: 2, h: 1, clipped: false, label: null, picks: 0, candidates: [], otherMaps: false, revealed: false, price: null, pricedCandidates: null, pricedOtherMaps: false, ...over })
@@ -96,5 +96,18 @@ describe('shownList (the grid and the box panel show the same list)', () => {
   it('is the list without price when the switch is off or the box has none', () => {
     expect(shownList(b, false)).toEqual({ candidates: [oil], otherMaps: true })
     expect(shownList({ ...b, price: null, pricedCandidates: null, pricedOtherMaps: false }, true)).toEqual({ candidates: [oil], otherMaps: true })
+  })
+})
+
+describe('pctLabel (the panel writes percentages like the grid)', () => {
+  it('says 100% only with a single item', () => {
+    expect(pctLabel(100, 1)).toBe('100%')
+    expect(pctLabel(99.95, 2)).toBe('99%')
+  })
+  it('rounds to the nearest percent', () => {
+    expect(pctLabel(59.5, 3)).toBe('60%')
+  })
+  it('writes <1% below 1', () => {
+    expect(pctLabel(0.05, 2)).toBe('<1%')
   })
 })

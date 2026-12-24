@@ -19,5 +19,4 @@ const onChange = (e: Event) => emit('update:modelValue', parseProfileChoice((e.t
 </template>
 <style scoped>
 .profile { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font: inherit; }
 </style>

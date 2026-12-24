@@ -9,7 +9,8 @@ const order = ['audio', 'screen', 'vendor', 'cursor'] as const
 <template>
   <ul class="indicators">
     <li v-for="k in order" :key="k" :class="['ind', health[k].level]" :title="t(health[k].reason as MessageKey, locale)">
-      <span class="dot" />{{ t(`ind.${k}` as MessageKey, locale) }}
+      <span class="dot" aria-hidden="true" />{{ t(`ind.${k}` as MessageKey, locale) }}
+      <span class="sr-only">: {{ t(health[k].reason as MessageKey, locale) }}</span>
     </li>
   </ul>
 </template>
@@ -19,6 +20,7 @@ const order = ['audio', 'screen', 'vendor', 'cursor'] as const
 .ind { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: help; }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gray); }
 .green .dot { background: var(--green); }
-.yellow .dot { background: var(--yellow); }
-.red .dot { background: var(--red); }
+/* o formato também diz o nível, para quem não distingue as cores: amarelo em losango, vermelho em quadrado */
+.yellow .dot { background: var(--yellow); border-radius: 1px; transform: rotate(45deg) scale(0.9); }
+.red .dot { background: var(--red); border-radius: 1px; }
 </style>
