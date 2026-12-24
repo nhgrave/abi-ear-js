@@ -48,16 +48,22 @@ function distance([x0, y0, x1, y1]: Rect, x: number, y: number): number {
  * também tem tooltip com preço: o de venda). Um tooltip mais longe é de outra caixa, de um quadro antes. */
 export function framePrice(gray: Gray, scan: GridScan, tab: VendorTab | undefined, cursor: CursorSample | null, digits: DigitModels | null): FramePrice | null {
   if (tab !== 'purchase' || !cursor || !digits || scan.overlays.length === 0) return null
-  const near = scan.overlays
-    .map((r) => ({ r, d: distance(r, cursor.x, cursor.y) }))
-    .filter((o) => o.d <= scan.geometry.pitch)
-    .sort((a, b) => a.d - b.d)[0]
+  // o mais perto até uma célula; no empate, o primeiro
+  let near: Rect | undefined
+  let nearDistance = Infinity
+  for (const r of scan.overlays) {
+    const d = distance(r, cursor.x, cursor.y)
+    if (d <= scan.geometry.pitch && d < nearDistance) {
+      near = r
+      nearDistance = d
+    }
+  }
   if (!near) return null
-  const p = readPrice(gray, near.r, scan.geometry.pitch, digits)
+  const p = readPrice(gray, near, scan.geometry.pitch, digits)
   if (!p) return null
   const out: FramePrice = { x: cursor.x, y: cursor.y, gross: p.gross, charged: p.charged }
   if (digits.titles) {
-    const sig = titleSignature(gray, near.r, scan.geometry.pitch, digits.textLevel, arrowArea(cursor.x, cursor.y, scan.geometry.pitch))
+    const sig = titleSignature(gray, near, scan.geometry.pitch, digits.textLevel, arrowArea(cursor.x, cursor.y, scan.geometry.pitch))
     out.title = sig ? readTitle(sig, digits.titles) : null
   }
   return out

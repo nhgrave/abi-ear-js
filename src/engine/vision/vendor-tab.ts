@@ -36,7 +36,10 @@ export function tabRows(img: Rgba, g: GridGeometry): { y: number; left: number; 
   const ya = Math.max(0, Math.round(g.y0 - BAND_TOP * p))
   const yb = Math.min(img.h, Math.round(g.y0 - BAND_BOTTOM * p))
   for (let y = ya; y < yb; y++) {
-    const [left, right] = halves.map(([xa, xb]) => {
+    let left = 0
+    let right = 0
+    for (let side = 0; side < 2; side++) {
+      const [xa, xb] = halves[side]
       const a = Math.max(ox, Math.round(xa))
       const b = Math.min(ox + img.w, Math.round(xb))
       let n = 0
@@ -44,8 +47,9 @@ export function tabRows(img: Rgba, g: GridGeometry): { y: number; left: number; 
         const i = (y * img.w + x - ox) * 4
         if (warm(img.data[i], img.data[i + 1], img.data[i + 2])) n++
       }
-      return b > a ? n / (b - a) : 0
-    })
+      if (side === 0) left = b > a ? n / (b - a) : 0
+      else right = b > a ? n / (b - a) : 0
+    }
     rows.push({ y, left, right })
   }
   return rows

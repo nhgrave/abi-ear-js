@@ -34,6 +34,7 @@ export const MULTIPLE_SHARE = 0.75 // candidato maior que explica esta fração 
 
 type Mask = Uint8Array
 type Span = [number, number] // [início, fim) já resolvido
+const medianHist = new Uint32Array(256) // reaproveitado por median (zerado a cada chamada)
 
 // ---------------------------------------------------------------------------------------------------------
 // semântica do Python/numpy
@@ -77,7 +78,7 @@ function npMean(a: number[]): number {
 
 /** np.median de um recorte de uint8, pelo histograma. */
 function median(gray: Gray, rows: Span, cols: Span): number {
-  const hist = new Uint32Array(256)
+  const hist = medianHist.fill(0)
   const { w, data } = gray
   for (let y = rows[0]; y < rows[1]; y++) for (let i = y * w + cols[0], end = y * w + cols[1]; i < end; i++) hist[data[i]]++
   const n = (rows[1] - rows[0]) * (cols[1] - cols[0])
@@ -146,31 +147,30 @@ function colsWithAny(mask: Mask, w: number, rows: Span, cols: Span): number {
  * Feito por trechos acesos (as máscaras de linha são esparsas), com o mesmo resultado: num trecho máximo [s, e)
  * de uma linha de `len` pixels, a erosão acende i em [s + a, e + a - n] (sem o limite do lado em que o trecho
  * encosta na borda), e a dilatação acende [j - n + a + 1, j + a] para cada j da erosão. */
-function openRun(dst: Mask, s: number, e: number, n: number, len: number, at: (i: number) => number): void {
+function openRun(dst: Mask, s: number, e: number, n: number, len: number, base: number, stride: number): void {
   const a = n >> 1
   const eLo = s === 0 ? 0 : s + a
   const eHi = e === len ? len - 1 : Math.min(e - 1, e + a - n)
   if (eHi < Math.max(eLo, s)) return
   const lo = Math.max(0, Math.max(eLo, s) - n + a + 1)
   const hi = Math.min(len - 1, eHi + a)
-  for (let i = lo; i <= hi; i++) dst[at(i)] = 1
+  for (let i = lo; i <= hi; i++) dst[base + i * stride] = 1
 }
 
 export function openHorizontal(src: Mask, w: number, h: number, n: number): Mask {
   const dst = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) {
     const row = y * w
-    const at = (i: number) => row + i
     let start = -1
     for (let x = 0; x < w; x++) {
       if (src[row + x]) {
         if (start < 0) start = x
       } else if (start >= 0) {
-        openRun(dst, start, x, n, w, at)
+        openRun(dst, start, x, n, w, row, 1)
         start = -1
       }
     }
-    if (start >= 0) openRun(dst, start, w, n, w, at)
+    if (start >= 0) openRun(dst, start, w, n, w, row, 1)
   }
   return dst
 }
@@ -185,12 +185,12 @@ export function openVertical(src: Mask, w: number, h: number, n: number): Mask {
       if (src[row + x]) {
         if (start[x] < 0) start[x] = y
       } else if (start[x] >= 0) {
-        openRun(dst, start[x], y, n, h, (i) => i * w + x)
+        openRun(dst, start[x], y, n, h, x, w)
         start[x] = -1
       }
     }
   }
-  for (let x = 0; x < w; x++) if (start[x] >= 0) openRun(dst, start[x], h, n, h, (i) => i * w + x)
+  for (let x = 0; x < w; x++) if (start[x] >= 0) openRun(dst, start[x], h, n, h, x, w)
   return dst
 }
 
