@@ -519,24 +519,40 @@ export function findOverlays(gray: Gray, geom: GridGeometry): Rect[] {
   // um canto apagado: o retângulo pelos outros. Os cantos que sobram precisam se alinhar (mesma coluna, mesma linha)
   const fits = (rw: number, rh: number) => 1.2 * pitch <= rw && rw <= TOOLTIP_MAX_W * pitch && 0.7 * pitch <= rh && rh <= TOOLTIP_MAX_H * pitch
   const covered = (x: number, y: number) => rects.some(([xa, ya, xb, yb]) => xa <= x && x <= xb && ya <= y && y <= yb)
-  const add = (rect: Rect) => {
-    if (fits(rect[2] - rect[0], rect[3] - rect[1]) && !covered(rect[0], rect[1]) && !covered(rect[2], rect[3]) && dark(rect)) rects.push(rect)
-  }
+  const ok = (rect: Rect) => fits(rect[2] - rect[0], rect[3] - rect[1]) && !covered(rect[0], rect[1]) && !covered(rect[2], rect[3]) && dark(rect)
   // a seta do cursor sobre o canto de cima à esquerda (o contorno escuro dela corta a cantoneira, gravação
-  // 2026-11-14-015044): o de cima à direita e o de baixo à esquerda dão o lado de cima e o esquerdo
+  // 2026-11-14-015044): o de cima à direita e o de baixo à esquerda dão o lado de cima e o esquerdo. Os mais perto
+  // primeiro: um canto solto mais longe na mesma linha (o personagem atrás do painel) daria um retângulo largo demais
   for (const [yb, xb] of br) {
     if (covered(xb + sx0, yb + sy0)) continue
-    const top = tr.find(([y, x]) => Math.abs(x - xb) <= 1 && fits(pitch * 2, yb - y))
-    const left = bl.find(([y, x]) => Math.abs(y - yb) <= 1 && fits(xb - x, pitch))
-    if (top && left) add([left[1] + sx0, top[0] + sy0, xb + sx0, yb + sy0])
+    const tops = tr.filter(([y, x]) => Math.abs(x - xb) <= 1 && fits(pitch * 2, yb - y)).sort((a, b) => b[0] - a[0])
+    const lefts = bl.filter(([y, x]) => Math.abs(y - yb) <= 1 && fits(xb - x, pitch)).sort((a, b) => b[1] - a[1])
+    let found: Rect | null = null
+    for (const top of tops) {
+      for (const left of lefts) {
+        const rect: Rect = [left[1] + sx0, top[0] + sy0, xb + sx0, yb + sy0]
+        if (ok(rect)) {
+          found = rect
+          break
+        }
+      }
+      if (found) break
+    }
+    if (found) rects.push(found)
   }
   // tooltip largo encostado na borda direita da imagem (borda esquerda em x≈1690 em 1080p, além da largura típica
   // TOOLTIP_W): sem os cantos da direita, os dois da esquerda e a borda da imagem
   if (sx1 === w) {
     for (const [ya, xa] of tl) {
       if (covered(xa + sx0, ya + sy0) || tr.some(([y, x]) => Math.abs(y - ya) <= 1 && x > xa)) continue
-      const below = bl.find(([y, x]) => Math.abs(x - xa) <= 1 && fits(pitch * 2, y - ya))
-      if (below) add([xa + sx0, ya + sy0, w, below[0] + sy0])
+      const below = bl.filter(([y, x]) => Math.abs(x - xa) <= 1 && fits(pitch * 2, y - ya)).sort((a, b) => a[0] - b[0])
+      for (const [y] of below) {
+        const rect: Rect = [xa + sx0, ya + sy0, w, y + sy0]
+        if (ok(rect)) {
+          rects.push(rect)
+          break
+        }
+      }
     }
   }
   return rects

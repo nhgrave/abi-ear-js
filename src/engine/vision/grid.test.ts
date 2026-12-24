@@ -85,8 +85,8 @@ describe.skipIf(!hasFixtures('frames', 'live_vendor_backpack.json'))('with the v
 })
 
 describe('tooltip cut by the right edge of the screen', () => {
-  // perto da borda direita da tela o canto de baixo do tooltip fica cortado. (Com o contorno da seta do cursor
-  // cortando a cantoneira de cima ele não é achado; aí a sessão reconhece as caixas juntadas: withoutSuspects)
+  // perto da borda direita da tela o canto de baixo do tooltip fica cortado (com a seta do cursor sobre a cantoneira
+  // de cima, ver o describe abaixo)
   const geom: GridGeometry = { x0: 100, y0: 100, pitch: 64, cols: 9, rows: 6 }
   const frame = () => {
     const w = 760
@@ -137,6 +137,20 @@ describe('tooltip with the cursor arrow over its top-left corner', () => {
   it('is found from the other three corners', () => {
     expect(findOverlays(frame(false), geom)).toEqual([[400, 200, 559, 289]])
     expect(findOverlays(frame(true), geom)).toEqual([[400, 200, 559, 289]])
+  })
+
+  it('takes the nearest bottom-left corner, not a stray one further left on the same row', () => {
+    // gravação 2026-12-20-190538: um canto do personagem atrás do painel, na linha de baixo do tooltip
+    const f = frame(true)
+    for (let x = 300; x < 320; x++) f.data[289 * f.w + x] = 150
+    for (let y = 270; y < 290; y++) f.data[y * f.w + 300] = 150
+    expect(findOverlays(f, geom)).toEqual([[400, 200, 559, 289]])
+  })
+
+  it('a revealed box outline (bright frame, colored inside) is not a tooltip', () => {
+    const f = frame(true)
+    for (let y = 201; y < 289; y++) for (let x = 401; x < 559; x++) f.data[y * f.w + x] = 30 // fundo da raridade, não preto
+    expect(findOverlays(f, geom)).toEqual([])
   })
 })
 
