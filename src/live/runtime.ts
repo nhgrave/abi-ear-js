@@ -17,6 +17,7 @@ import type { AudioIn, AudioOut, VisionIn, VisionOut } from './protocol'
 
 const FRAME_INTERVAL_MS = 100 // 10 quadros por segundo: duas ou três amostras do cursor na janela da atribuição
 const HEALTH_INTERVAL_MS = 500
+const WORKER_ERRORS_TO_FAIL = 10 // erros seguidos da visão até avisar (cerca de 1 s de quadros)
 const PROFILE_KEY = 'abi-ear.profile'
 
 type Ref = { soundId: number; name: string; samples: Float32Array }
@@ -267,9 +268,16 @@ export function createRuntime() {
       if (models) visionWorker.postMessage({ type: 'models', models } satisfies VisionIn) // antes dos quadros
       if (digits) visionWorker.postMessage({ type: 'digits', digits } satisfies VisionIn)
       let busy = false
+      let errors = 0 // erros seguidos da análise: um quadro ruim passa, uma falha que se repete para a captura
       visionWorker.onmessage = (e: MessageEvent<VisionOut>) => {
         busy = false
-        if (token !== session || e.data.type !== 'result') return
+        if (token !== session) return
+        if (e.data.type === 'error') {
+          if (++errors >= WORKER_ERRORS_TO_FAIL) fail('problem.worker')
+          return
+        }
+        if (e.data.type !== 'result') return
+        errors = 0
         const r = e.data.result
         for (const priced of controller!.onFrame(r)) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
         for (const out of controller!.confirmLifted(r.t)) onPickupOutcome(out)
@@ -294,6 +302,7 @@ export function createRuntime() {
         document.body.appendChild(video)
         video.srcObject = stream
         await video.play().catch(() => {})
+        if (token !== session) return // parou de compartilhar enquanto o vídeo começava: não religa nada
         l.timers.push(
           window.setInterval(async () => {
             if (busy || video.videoWidth === 0 || token !== session) return
