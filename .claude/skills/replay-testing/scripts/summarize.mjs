@@ -54,7 +54,10 @@ for (const [name, r] of now) {
   console.log(`\n${name}${r.failed ? '  ** FALHOU: veja o .log **' : ''}`)
   if (r.attribution) console.log(`  atribuição (contra o app desktop): ${fmt(r.attribution, A)}${delta(r.attribution, b?.attribution, A)}`)
   if (r.categories && Object.values(r.categories).some((v) => v > 0)) console.log(`  categorias (contra o app desktop): ${fmt(r.categories, C)}${delta(r.categories, b?.categories, C)}`)
-  if (r.live) console.log(`  contra o ao vivo: ${fmt(r.live, L)}${delta(r.live, b?.live, L)}`)
+  if (r.live) {
+    const shifted = Object.keys(r.live).find((k) => k.startsWith('igual com a linha'))
+    console.log(`  contra o ao vivo: ${fmt(r.live, L)}${shifted ? ` (${shifted}: ${r.live[shifted]})` : ''}${delta(r.live, b?.live, L)}`)
+  }
   if (r.prices) console.log(`  preços: ${fmt(r.prices, P)} (leitura do preço: p95 ${r.prices.p95} ms)${delta(r.prices, b?.prices, P)}`)
   if (r.revealed.length && Number(r.revealed[0]) > 0) {
     const items = r.revealed[1].trim().split('\n').map((l) => l.replace(/^.*: /, ''))

@@ -72,7 +72,9 @@ accepts go to `docs/superpowers/next-steps.md`.
 - `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a
   difference looks wrong, look at the frame before calling it a regression (it merged boxes under tooltips).
 - `contra o ao vivo`: replay vs what the live page did. Box rows can differ by a constant (the session anchors rows
-  at the first scan): `diferente` with every row shifted by the same amount is not a real difference.
+  at the first scan): since 24/12 the most common row difference, when it explains 3 or more pickups on the same box
+  (column, size, category), counts as `igual` and is shown as `igual com a linha ±N`. Rounds before that count them
+  as `diferente`.
 - `? (moving)`, `? (no-box)`, `? (no-cursor)`: pickup left unassigned on purpose; check the frames before the sound.
 - `? (no-frame)`: the recording has no frame in the window before the sound (`gaps.sh`); it cannot be judged.
 - `moving` on one side and a box on the other is usually frame timing (live and replay analyze different frames).

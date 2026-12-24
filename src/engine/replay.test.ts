@@ -175,6 +175,9 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const liveMatched = new Set<LivePickup>()
     const liveCounts: Record<string, number> = {}
     const liveDiffs: string[] = []
+    // pegadas na mesma caixa (coluna, tamanho, categoria) com a linha diferente: a sessão ancora as linhas no primeiro
+    // scan, e o replay e o ao vivo podem ter começado em quadros diferentes (a diferença é constante)
+    const rowShifted: { delta: number; line: string }[] = []
     const compareLive = (out: PickupOutcome) => {
       if (!live) return
       const tally = (k: string) => (liveCounts[k] = (liveCounts[k] ?? 0) + 1)
@@ -204,7 +207,11 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       tally('diferente')
       const replay = out.kind === 'assigned' ? where(ours && { col: ours.col, row: ours.row, w: ours.w, h: ours.h, label: ours.label }) : `? (${out.reason})`
       const atLive = l.outcome === 'assigned' ? where(l.box) : `? (${l.reason})`
-      liveDiffs.push(`${new Date(l.t).toISOString()} ao vivo ${atLive}; replay ${replay}`)
+      const line = `${new Date(l.t).toISOString()} ao vivo ${atLive}; replay ${replay}`
+      liveDiffs.push(line)
+      if (ours && l.box && ours.col === l.box.col && ours.w === l.box.w && ours.h === l.box.h && ours.label === l.box.label) {
+        rowShifted.push({ delta: ours.row - l.box.row, line })
+      }
     }
 
     /** Avalia a pegada na hora, com a sessão como estava: a caixa sob o cursor do app é o gabarito. */
@@ -286,6 +293,17 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         `leitura por varredura: p95 ${ms(0.95)} ms, máximo ${ms(1)} ms (${labelMs.length} varreduras)\n`
       : ''
     if (live) liveCounts['só ao vivo'] = live.length - liveMatched.size
+    // a diferença de linha mais comum, se explica ao menos 3 pegadas: essas contam como iguais
+    const deltas = new Map<number, number>()
+    for (const { delta } of rowShifted) deltas.set(delta, (deltas.get(delta) ?? 0) + 1)
+    const [shift, shiftN] = [...deltas].sort((a, b) => b[1] - a[1])[0] ?? [0, 0]
+    if (shiftN >= 3) {
+      const moved = new Set(rowShifted.filter((x) => x.delta === shift).map((x) => x.line))
+      liveCounts['diferente'] -= moved.size
+      liveCounts['igual'] = (liveCounts['igual'] ?? 0) + moved.size
+      liveCounts[`igual com a linha ${shift > 0 ? '+' : ''}${shift}`] = moved.size
+      liveDiffs.splice(0, liveDiffs.length, ...liveDiffs.filter((x) => !moved.has(x)))
+    }
     const liveSummary = live
       ? `ao vivo (${live.length} pegadas no events.jsonl): ${JSON.stringify(liveCounts)}\n${liveDiffs.join('\n')}\n`
       : 'ao vivo: a gravação não tem events.jsonl\n'
