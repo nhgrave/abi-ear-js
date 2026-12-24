@@ -23,6 +23,7 @@ function parse(dir) {
       })(),
       revealed: (text.match(/^caixas reveladas identificadas: (\d+)\n((?:  .*\n?)*)/m) ?? [])
         .slice(1),
+      leveled: Number(text.match(/^quadros com a curva dos níveis: (\d+)$/m)?.[1] ?? 0),
       failed: existsSync(log) && /FAIL|Error:/.test(readFileSync(log, 'utf8')),
     })
   }
@@ -64,6 +65,7 @@ for (const [name, r] of now) {
     const count = new Map(); for (const it of items) count.set(it, (count.get(it) ?? 0) + 1)
     console.log(`  caixas reveladas identificadas: ${r.revealed[0]} (${[...count].map(([k, v]) => `${k} x${v}`).join(', ')})`)
   }
+  if (r.leveled || b?.leveled) console.log(`  quadros com a curva dos níveis (filtro de imagem): ${r.leveled}${b ? ` (antes ${b.leveled})` : ''}`)
   for (const [k, keys] of [['attribution', A], ['categories', C]]) for (const key of keys) if (r[k]?.[key] !== undefined) total[k][key] = (total[k][key] ?? 0) + r[k][key]
 }
 if (Object.keys(total.attribution).length) {

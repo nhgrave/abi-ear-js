@@ -9,6 +9,7 @@ import { joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, typ
 import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
 import { redCells } from './vision/lifted'
 import { arrowArea, readTitle, titleSignature } from './vision/tooltip-title'
+import { applyLut, LevelsTracker, measureLevels } from './vision/levels'
 
 export const SCAN_INTERVAL_MS = 350 // o mesmo intervalo de varredura do app desktop
 
@@ -42,6 +43,8 @@ export type FrameResult = {
   priceMs?: number // tempo da procura e leitura do preço neste quadro (medido no replay)
   /** Centros das células vermelhas do grid (caixa levantada), em todo quadro com grid conhecido e cores; ausente sem. */
   red?: [number, number][]
+  /** O quadro foi corrigido pela curva dos níveis (filtro de imagem medido); ausente sem curva. */
+  leveled?: true
 }
 
 /** `title`: a categoria do nome no alto do tooltip (null se não leu); ausente sem modelos de título. */
@@ -90,14 +93,26 @@ export class FramePipeline {
   private lastScanT: number | null = null
   private lastGrid: GridGeometry | null = null
   private lastScan: GridScan | null = null // a última varredura com grid na aba Purchase (para o preço entre varreduras)
+  private levels = new LevelsTracker() // curva dos níveis com filtro de imagem (null sem filtro)
+  private raw: Gray | null = null // cópia do quadro original enquanto há curva (reaproveitada)
 
   constructor(
     private models: LabelModels | null = null,
     private digits: DigitModels | null = null,
   ) {}
 
-  /** `rgba`: o mesmo quadro em cores, para conferir a aba do vendedor (sem ele, todo grid vale, como antes). */
+  /** `rgba`: o mesmo quadro em cores, para conferir a aba do vendedor (sem ele, todo grid vale, como antes).
+   * Com um filtro de imagem medido, `gray` é corrigido no lugar (metade direita) pela curva dos níveis. */
   process(gray: Gray, t: number, hint: GridGeometry | null, rgba?: Rgba): FrameResult {
+    // com a curva: os níveis são medidos na imagem original (uma cópia), a visão usa a corrigida
+    const leveled = this.levels.lut !== null
+    let raw = gray
+    if (this.levels.lut) {
+      if (this.raw?.data.length !== gray.data.length) this.raw = { w: gray.w, h: gray.h, data: new Uint8Array(gray.data.length) }
+      this.raw.data.set(gray.data)
+      raw = this.raw
+      applyLut(gray, this.levels.lut, Math.floor(gray.w / 2))
+    }
     let found: GridScan | null | undefined
     let labels: LabelReading[] = []
     let labelMs: number | undefined
@@ -137,6 +152,8 @@ export class FramePipeline {
         }
         labelMs = performance.now() - t0
       }
+      // os níveis do vendedor (ou de uma tela de mesmo estilo), não os da aba Sell
+      if (found && tab !== 'sell') this.levels.update(measureLevels(raw, found.geometry))
       if (found && tab === 'purchase') this.lastScan = found
       if (found && rgba && tab === 'purchase') revealed = revealedBoxes(rgba, found.geometry, found.boxes)
     }
@@ -170,6 +187,7 @@ export class FramePipeline {
       ...(price && { price }),
       ...(priceMs !== undefined && { priceMs }),
       ...(red && { red }),
+      ...(leveled && { leveled: true as const }),
     }
   }
 }

@@ -258,6 +258,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     // quadros e blocos de áudio em ordem de tempo, como chegariam ao vivo
     let fi = 0
     let lifted = 0 // pegadas abaixo do limite confirmadas pela caixa levantada
+    let leveled = 0 // quadros corrigidos pela curva dos níveis (filtro de imagem)
     let lastFrameT = -Infinity
     const msPerSample = 1000 / 48000
     for (let start = 0; start < audio.length; start += BLOCK) {
@@ -272,6 +273,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         const img = FILTER({ w: raw.width, h: raw.height, data: raw.data as unknown as Uint8ClampedArray })
         const gray = rgbaToGray(img.data, img.w, img.h)
         const r = pipeline.process(gray, frames[fi].t, controller.hint(), { w: img.w, h: img.h, data: img.data })
+        if (r.leveled) leveled++
         if (r.labelMs !== undefined) labelMs.push(r.labelMs)
         if (r.priceMs !== undefined) prices.ms.push(r.priceMs)
         notePrice(r, controller.onFrame(r))
@@ -315,7 +317,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const appSummary = LOG
       ? `${picks.length} pegadas do app, ${heard} com som, ${heardTotal} pegadas ouvidas\n${JSON.stringify(counts)}\n${wrong.join('\n')}\n${unlogged.map((x) => `${x}\n`).join('')}`
       : `sem log do app; ${heardTotal} pegadas ouvidas\n`
-    const liftedSummary = `pegadas confirmadas pela caixa levantada: ${lifted}\n`
+    const liftedSummary = `pegadas confirmadas pela caixa levantada: ${lifted}\n${leveled ? `quadros com a curva dos níveis: ${leveled}\n` : ''}`
     prices.ms.sort((a, b) => a - b)
     const p95 = prices.ms.length ? prices.ms[Math.min(prices.ms.length - 1, Math.floor(0.95 * prices.ms.length))].toFixed(1) : '-'
     const priceSummary = digits

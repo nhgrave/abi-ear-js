@@ -8,6 +8,8 @@
  * ABI_PROBE_RECS=<pasta das gravações> ABI_PROBE_OUT=<arquivo> npx vitest run src/engine/filters.probe.test.ts
  *
  * ABI_PROBE_FILTERS=<nome,nome>: só esses filtros do banco (padrão todos).
+ * ABI_PROBE_NEG=0: sem os negativos (bem mais rápido; a calibração não muda a aba).
+ * ABI_PROBE_LEVELS=1: com a calibração dos níveis pelo grid (um quadro só: mede, corrige e procura de novo).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,10 +22,12 @@ import { rgbaToGray } from './vision/image'
 import { readLabels, type LabelModels } from './vision/label-reader'
 import type { GridScan } from './vision/types'
 import { vendorTab } from './vision/vendor-tab'
+import { applyLut, isReference, levelsLut, measureLevels } from './vision/levels'
 
 const RECS = process.env.ABI_PROBE_RECS
 const OUT = process.env.ABI_PROBE_OUT
 const ONLY = process.env.ABI_PROBE_FILTERS?.split(',')
+const LEVELS = process.env.ABI_PROBE_LEVELS === '1' // com a calibração dos níveis pelo grid (levels.ts)
 
 const boxKey = (b: { col: number; row: number; w: number; h: number }) => `${b.col},${b.row},${b.w}x${b.h}`
 
@@ -39,7 +43,15 @@ describe.skipIf(!RECS || !OUT)('filters probe', () => {
     )!
     const see = (img: Img) => {
       const g = rgbaToGray(img.data, img.w, img.h)
-      const scan = scanVendor(g, null)
+      let scan = scanVendor(g, null)
+      // a calibração num quadro só (a página usa a mediana de algumas varreduras): mede, corrige e procura de novo
+      if (scan && LEVELS) {
+        const l = measureLevels(g, scan.geometry)
+        if (l && !isReference(l)) {
+          applyLut(g, levelsLut(l), Math.floor(g.w / 2))
+          scan = scanVendor(g, null)
+        }
+      }
       if (!scan) return { scan, accepted: false, labels: 0 }
       const labels = readLabels(g, scan.geometry, scan.boxes, models)
       const tab = vendorTab(img, scan.geometry)
@@ -54,7 +66,7 @@ describe.skipIf(!RECS || !OUT)('filters probe', () => {
       const pick = t.frames.filter((_, i) => i % Math.max(1, Math.floor(t.frames.length / 4)) === 0).slice(0, 4)
       for (const { frame } of pick) pos.push({ id: `${rec}/${frame}`, img: load(rec, frame) })
     }
-    const neg = readFileSync('.claude/skills/replay-testing/negatives.txt', 'utf8')
+    const neg = (process.env.ABI_PROBE_NEG === '0' ? '' : readFileSync('.claude/skills/replay-testing/negatives.txt', 'utf8'))
       .split('\n')
       .filter(Boolean)
       .map((l) => l.split(' '))
