@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FramePipeline, SCAN_INTERVAL_MS, scanVendor } from './pipeline'
+import { FramePipeline, LABELS_FOR_VENDOR, SCAN_INTERVAL_MS, scanVendor, vendorByLabels } from './pipeline'
 import { hasFixtures, readGray, fixturePath, readJson } from '../test-utils/fixtures'
 import type { GridGeometry } from './vision/types'
 import type { LabelModels } from './vision/label-reader'
@@ -40,5 +40,20 @@ describe.skipIf(!hasFixtures('frames', 'live_vendor_backpack.json'))('pipeline',
     expect(results.map((r) => r.labels.length > 0)).toEqual([true, false, true])
     expect(results[0].labels.some((r) => r.hasText)).toBe(true)
     expect(new FramePipeline().process(gray, 0, null).labels).toEqual([])
+  })
+})
+
+describe('vendorByLabels', () => {
+  const read = (n: number, unread = 0) => [
+    ...Array.from({ length: n }, () => ({ label: 'Mystery Cargo' })),
+    ...Array.from({ length: unread }, () => ({ label: null })),
+  ]
+
+  it('takes the screen as the vendor with enough mystery cargo categories read (tab not recognized)', () => {
+    expect(vendorByLabels(read(LABELS_FOR_VENDOR))).toBe(true)
+  })
+
+  it('does not with fewer categories, however many boxes have unread text', () => {
+    expect(vendorByLabels(read(LABELS_FOR_VENDOR - 1, 10))).toBe(false)
   })
 })

@@ -12,6 +12,16 @@ import { arrowArea, readTitle, titleSignature } from './vision/tooltip-title'
 
 export const SCAN_INTERVAL_MS = 350 // o mesmo intervalo de varredura do app desktop
 
+/** Categorias de carga misteriosa lidas que bastam para ser o vendedor quando a aba não é reconhecida pela cor nem
+ * pela regra relativa (filtro de imagem forte): esses rótulos só existem no vendedor. */
+export const LABELS_FOR_VENDOR = 4
+
+export function vendorByLabels(labels: { label: string | null }[]): boolean {
+  let n = 0
+  for (const l of labels) if (l.label !== null && ++n >= LABELS_FOR_VENDOR) return true
+  return false
+}
+
 /** Leitura do rótulo de uma caixa inteira, em células da tela. `label` já normalizado (nome do tipo na base) ou null;
  * `hasText`: havia texto na faixa do rótulo (rótulo ou não). */
 export type LabelReading = { col: number; row: number; w: number; h: number; label: string | null; hasText: boolean }
@@ -102,6 +112,7 @@ export class FramePipeline {
       if (found && this.models) {
         const t0 = performance.now()
         labels = readLabels(gray, found.geometry, found.boxes, this.models)
+        if (tab === null && vendorByLabels(labels)) tab = 'purchase'
         if (rgba && tab === 'purchase') {
           // caixa revelada pelo contorno claro: as divisórias fracas de dentro dela e a imagem do item a partem em
           // pedaços e células incertas; vira a caixa inteira se o rótulo dela for lido (gravação 2026-12-20-190538)

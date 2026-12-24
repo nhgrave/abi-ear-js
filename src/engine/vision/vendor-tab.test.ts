@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GridGeometry } from './types'
-import { vendorTab, warm } from './vendor-tab'
+import { relativeTab, vendorTab, warm } from './vendor-tab'
 
 // grid do Field Merchant em 1080p: 9 colunas de 64 px a partir de (1255, 190); a barra das abas fica em y 119..147
 const G: GridGeometry = { x0: 1255, y0: 190, pitch: 64, cols: 9, rows: 11 }
@@ -78,5 +78,45 @@ describe('right half only', () => {
     const data = new Uint8ClampedArray(w * H * 4)
     for (let y = 0; y < H; y++) data.set(full.data.subarray((y * W + x0) * 4, (y * W + W) * 4), y * w * 4)
     expect(vendorTab({ w, h: H, data, x0 }, G)).toBe('purchase')
+  })
+})
+
+describe('image filters (NVIDIA Freestyle)', () => {
+  // a barra com as cores passadas por um filtro: o fundo também muda
+  const filtered = (f: (c: number[]) => number[], active: 'left' | 'right' = 'left') =>
+    image((x, y) => f(bar(active)(x, y) ?? [8, 8, 8]))
+  const add = (k: number) => (c: number[]) => c.map((v) => Math.min(255, v + k))
+  const grayOf = (c: number[]) => {
+    const l = Math.round(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2])
+    return [l, l, l]
+  }
+
+  it('finds Purchase and Sell by the brighter and warmer half when brightness takes the tab out of its color', () => {
+    expect(warm(...(add(40)(TAB) as [number, number, number]))).toBe(false)
+    expect(vendorTab(filtered(add(40)), G)).toBe('purchase')
+    expect(vendorTab(filtered(add(40), 'right'), G)).toBe('sell')
+  })
+
+  it('finds Purchase in black and white by the brighter half', () => {
+    expect(vendorTab(filtered(grayOf), G)).toBe('purchase')
+  })
+
+  it('finds Purchase when the text of the tab breaks the strip in the middle', () => {
+    const text = (x: number, y: number) => (y >= 128 && y < 138 && x >= G.x0 + 100 && x < G.x0 + 230 && (x >> 2) % 2 === 0 ? [120, 70, 50] : null)
+    expect(vendorTab(image((x, y) => add(40)(text(x, y) ?? bar('left')(x, y) ?? [8, 8, 8])), G)).toBe('purchase')
+  })
+
+  it('sees nothing in a header that is warm across both halves (loot "Nearby Items")', () => {
+    const header = (x: number, y: number) => (inBar(y) && x >= G.x0 + 35 && x < G.x0 + G.cols * G.pitch - 35 ? (x < mid ? [52, 30, 20] : [40, 22, 14]) : null)
+    expect(relativeTab(image(header), G)).toBeNull()
+  })
+
+  it('sees nothing over a grid that is not 9 columns wide (stash)', () => {
+    expect(relativeTab(filtered(add(40)), { ...G, cols: 10 })).toBeNull()
+  })
+
+  it('sees nothing when the brighter rows are taller than a tab (an item row)', () => {
+    const tall = (x: number, y: number) => (y >= 100 && y < 170 && x >= G.x0 + 35 && x < G.x0 + G.cols * G.pitch - 35 ? (x < mid ? [60, 41, 31] : [35, 37, 37]) : null)
+    expect(relativeTab(image(tall), G)).toBeNull()
   })
 })
