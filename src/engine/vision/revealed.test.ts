@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundTint, boxImage, rarityOf, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
+import { accepts, backgroundTint, boxImage, rarityOf, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
 import { rgbaToGray, type Gray } from './image'
 import type { BoxRect, GridGeometry, GridScan } from './types'
 import type { Rgba } from './vendor-tab'
@@ -249,5 +249,15 @@ describe('rarityOf', () => {
 
   it('says nothing about colors it does not know (gray, washed out by a tooltip or the cursor)', () => {
     for (const c of [[15, 17, 17], [64, 53, 44], [49, 43, 31], [57, 48, 35]] as const) expect(rarityOf(c)).toBeNull()
+  })
+})
+
+describe('accepts', () => {
+  it('a high score with some margin, or a lower score with a wide margin', () => {
+    expect(accepts(0.91, 0.26)).toBe(true) // Car Battery
+    expect(accepts(0.46, 0.21)).toBe(true) // Hydraulic Expander: ícone da base diferente do jogo
+    expect(accepts(0.58, 0.52)).toBe(false) // Gold Cube contra Gold Phone: parecidos demais
+    expect(accepts(0.28, 0.25)).toBe(false) // revelada só a qualidade (sem item à mostra)
+    expect(accepts(0.38, 0.1)).toBe(false) // nota baixa demais mesmo com folga
   })
 })

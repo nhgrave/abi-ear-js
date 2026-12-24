@@ -11,6 +11,17 @@ export const ICON_FILL = 0.8 // fração da caixa que a imagem do item ocupa (no
 export const REVEALED_TINT = 8 // fundo com canais diferentes por isso: colorido pela raridade (o comum é cinza ~15,17,17)
 export const MIN_SCORE = 0.6 // item certo ~0,74–0,92; o melhor ícone numa caixa comum fica abaixo de 0,5
 export const MIN_MARGIN = 0.15 // folga sobre o segundo ícone (na gravação, o segundo ficou abaixo de 0,45)
+// ou nota menor com folga grande: o Hydraulic Expander (2026-12-20-190538) bate 0,44–0,48 contra 0,21 do segundo (o
+// ícone da base é outra imagem); nas reveladas sem item à mostra (só a qualidade) o melhor fica em até 0,28, com folga
+// de no máximo 0,07
+export const MIN_SCORE_WIDE = 0.4
+export const MIN_MARGIN_WIDE = 0.2
+
+/** Se a melhor nota, com essa segunda, identifica o item. */
+export function accepts(best: number, second: number): boolean {
+  const margin = best - second
+  return (best >= MIN_SCORE && margin >= MIN_MARGIN) || (best >= MIN_SCORE_WIDE && margin >= MIN_MARGIN_WIDE)
+}
 
 /** Imagem RGBA (ícone do item ou caixa reamostrada). */
 export type IconSource = { w: number; h: number; data: Uint8ClampedArray | Uint8Array }
@@ -151,7 +162,7 @@ export function identify(box: BoxImage, icons: { itemId: number; image: BoxImage
       best = { itemId, score }
     } else if (score > second) second = score
   }
-  return best.score >= MIN_SCORE && best.score - second >= MIN_MARGIN ? best : null
+  return accepts(best.score, second) ? best : null
 }
 
 export const MAX_ITEM_CELLS = 3 // maior largura e altura de item na base
