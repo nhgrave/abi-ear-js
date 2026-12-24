@@ -6,6 +6,7 @@
  * ABI_REPLAY_OUT=<arquivo> grava a tabela (o vitest esconde o console de testes que passam);
  * ABI_LABEL_MODELS=<arquivos, separados por vírgula> lê os rótulos com esses modelos juntos e conta a categoria de cada pegada do log que tem uma;
  * ABI_REPLAY_FRAME_MS=<ms> intervalo mínimo entre quadros analisados (padrão 100, como a página ao vivo; 0 usa todos);
+ * ABI_REPLAY_DROP=<0..1> e ABI_REPLAY_SEED=<n>: pula ao acaso essa fração dos quadros (a página ao vivo ocupada);
  * ABI_REPLAY_WINDOW=<de>,<até> janela da atribuição em ms antes do som (padrão a de attribution.ts), para comparar;
  * ABI_REPLAY_SNAPSHOTS=<t1>,<t2>... grava no resumo o grid da página (caixas, categoria, pegadas) no primeiro quadro
  * analisado depois de cada instante (ms da época, como os nomes dos quadros).
@@ -37,6 +38,11 @@ const STRICT = process.env.ABI_REPLAY_STRICT !== '0'
 const WHITEN = process.env.ABI_REPLAY_WHITEN !== '0' // pesos do ruído de fundo na escuta (como a página)
 const LIFTED = process.env.ABI_REPLAY_LIFTED !== '0' // near-miss confirmado pela caixa levantada (como a página)
 const FRAME_MS = Number(process.env.ABI_REPLAY_FRAME_MS ?? 100) // a página ao vivo analisa um quadro a cada 100 ms
+// fração dos quadros pulados ao acaso (semente ABI_REPLAY_SEED): imita a página ao vivo ocupada, que analisa outros
+// quadros que o replay; para achar diferenças que só aparecem ao vivo
+const DROP = Number(process.env.ABI_REPLAY_DROP ?? 0)
+let dropSeed = Number(process.env.ABI_REPLAY_SEED ?? 1) >>> 0
+const dropNext = () => ((dropSeed = (Math.imul(dropSeed, 1103515245) + 12345) >>> 0) / 2 ** 32) < DROP
 // janela da atribuição em teste (ABI_REPLAY_WINDOW=150,400): só para medir alternativas
 if (process.env.ABI_REPLAY_WINDOW) WINDOW_MS.splice(0, 2, ...(process.env.ABI_REPLAY_WINDOW.split(',').map(Number) as [number, number]))
 const APP_CLOCK_MS = 85 // o som na gravação chega cerca de 85 ms depois do horário que o app registra
@@ -246,7 +252,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     for (let start = 0; start < audio.length; start += BLOCK) {
       const tStart = session.audioStartEpochMs + start * msPerSample
       while (fi < frames.length && frames[fi].t <= tStart) {
-        if (frames[fi].t - lastFrameT < FRAME_MS) {
+        if (frames[fi].t - lastFrameT < FRAME_MS || (DROP > 0 && dropNext())) {
           fi++
           continue
         }
@@ -301,5 +307,5 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       expect(counts['concorda'] ?? 0).toBeGreaterThanOrEqual(0.95 * heard)
       if (MODELS) expect(cats['errada']).toBe(0)
     }
-  }, 30 * 60_000)
+  }, 90 * 60_000)
 })

@@ -24,6 +24,8 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | See a frame (then Read the jpg) | `bash scripts/frame.sh <name> <ms> [vendor\|full\|top\|bottom\|zoom:X,Y,W,H]` |
 | Rebuild label models of a language | `bash scripts/build-labels.sh pt\|en` |
 | Tooltips and the price read in them | `bash scripts/probe.sh <name> prices [from-ms] [to-ms] [step-ms]` |
+| Revealed boxes and their background color (rarity) | `bash scripts/probe.sh <name> revealed [from-ms] [to-ms] [step-ms]` |
+| Replay as a busy live page (drop a share of frames at random) | `ABI_REPLAY_DROP=0.3 ABI_REPLAY_SEED=<n> bash scripts/replay.sh ...` |
 | Rebuild the digit models (tooltip price) | `bash scripts/build-digits.sh [--except <name>]` |
 | Rebuild the tooltip title models (category name above the price) | `bash scripts/build-titles.sh <name>:<en\|pt> ...` (slow: background) |
 | Round without noise weights / without lifted-box confirmation | `ABI_REPLAY_WHITEN=0` / `ABI_REPLAY_LIFTED=0 bash scripts/replay.sh ...` |
@@ -58,6 +60,9 @@ found, most harmful first (a pickup on the wrong box, a candidate list that misl
 - **Origem:** page (engine, vision, data or model) or recording/game (dropped frames, a game screen the page does not
   know). Problems that are not the page's go in the section too, marked "sem correção na página", with any
   workaround for the author (e.g. record again).
+
+The author starts recording after opening the merchant, sometimes in the middle of dragging items. Missing time at
+the start of a recording is expected and is not a recorder problem: only gaps between frames count (`gaps.sh`).
 
 If nothing went wrong, write "Nenhuma: …" with the one line that shows it, such as "44 de 44 iguais ao vivo fora do buraco
 de 9,6 s do gravador". Propose and wait: do not start a fix the author has not asked for. Open items the author
