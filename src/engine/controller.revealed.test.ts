@@ -10,6 +10,8 @@ import type { GridGeometry } from './vision/types'
 const ds = new Dataset(JSON.parse(readFileSync('public/data/merchant.json', 'utf8')))
 const JACK = 408050029
 const GEOM: GridGeometry = { x0: 1254, y0: 190, pitch: 64, cols: 9, rows: 11 }
+const PURPLE: [number, number, number] = [29, 21, 42] // o fundo da raridade 4 (roxo), como o de revealedImage
+const GOLD: [number, number, number] = [44, 30, 8] // o da raridade 5 (dourado)
 
 function icon(seed: number): IconSource {
   let s = seed
@@ -30,14 +32,14 @@ function revealedImage(itemIcon: IconSource): BoxImage {
   return { ...img, rgba }
 }
 
-const frame = (t: number, revealed: boolean): FrameResult => ({
+const frame = (t: number, revealed: boolean, color = PURPLE): FrameResult => ({
   t,
   cursor: null,
   scan: { geometry: GEOM, boxes: [{ col: 0, row: 0, w: 2, h: 1, clipped: false, lit: true }, { col: 2, row: 0, w: 2, h: 1, clipped: false }], uncertain: new Set(), overlays: [] },
   mean: 40,
   labels: [],
   tab: 'purchase',
-  ...(revealed && { revealed: [{ col: 0, row: 0, w: 2, h: 1, image: revealedImage(icon(JACK)) }] }),
+  ...(revealed && { revealed: [{ col: 0, row: 0, w: 2, h: 1, image: revealedImage(icon(JACK)), color }] }),
 })
 
 describe('revealed boxes in the controller', () => {
@@ -70,6 +72,13 @@ describe('revealed boxes in the controller', () => {
     const out = c.onPickup({ kind: 'pickup', t: 1250, soundId: sound, score: 0.9, hits: [{ soundId: sound, score: 0.9 }] })
     expect(out.kind).toBe('assigned')
     expect(c.view().boxes.find((b) => b.col === 0)!.candidates.map((x) => [x.name, x.pct])).toEqual([['Portable Jack', 100]])
+  })
+
+  it('only compares with items of the rarity of the background color', () => {
+    const c = new Controller(ds)
+    c.icons = (id) => iconImage(icon(id), 2, 1)
+    c.onFrame(frame(1000, true, GOLD)) // o Portable Jack é roxo (raridade 4): não entra num fundo dourado
+    expect(c.view().boxes.find((b) => b.col === 0)!.revealed).toBe(false)
   })
 
   it('identifies nothing without icons (the page has not loaded them yet)', () => {

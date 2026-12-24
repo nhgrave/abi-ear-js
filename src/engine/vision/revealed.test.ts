@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundTint, boxImage, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
+import { backgroundTint, boxImage, rarityOf, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
 import { rgbaToGray, type Gray } from './image'
 import type { BoxRect, GridGeometry, GridScan } from './types'
 import type { Rgba } from './vendor-tab'
@@ -238,5 +238,16 @@ describe('outlinedRevealed', () => {
   it('keeps the scan when a tooltip lies over the box', () => {
     const scan: GridScan = { geometry: G, boxes: [], uncertain: new Set(['1,0']), overlays: [[150, 60, 260, 120]] }
     expect(joinOutlined(scan, [REVEALED])).toBe(scan)
+  })
+})
+
+describe('rarityOf', () => {
+  it('reads the rarity from the background colors measured in the recordings', () => {
+    for (const c of [[44, 30, 8], [38, 24, 9], [45, 28, 6], [48, 38, 25], [43, 29, 8]] as const) expect(rarityOf(c)).toBe(5)
+    for (const c of [[29, 21, 42], [23, 18, 34], [27, 20, 39], [28, 21, 42]] as const) expect(rarityOf(c)).toBe(4)
+  })
+
+  it('says nothing about colors it does not know (gray, washed out by a tooltip or the cursor)', () => {
+    for (const c of [[15, 17, 17], [64, 53, 44], [49, 43, 31], [57, 48, 35]] as const) expect(rarityOf(c)).toBeNull()
   })
 })

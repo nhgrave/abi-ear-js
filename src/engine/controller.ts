@@ -8,7 +8,7 @@ import { allProfileIds, profilesForLabels, type ProfileChoice } from './profiles
 import { TrackedBox, VendorSession } from './session'
 import type { CandidateView, SessionView } from './view'
 import { boxCells, cellKey, type GridGeometry, type GridScan } from './vision/types'
-import { identify, type BoxImage, type RevealedBox } from './vision/revealed'
+import { identify, rarityOf, type BoxImage, type RevealedBox } from './vision/revealed'
 import { MIN_ARROW_SCORE } from './vision/arrow'
 
 /** Ícone de um item na escala da comparação de caixas reveladas (w x h células), ou null enquanto não carregou. */
@@ -234,7 +234,11 @@ export class Controller {
       if (!box || box.revealedItem !== null) continue
       const icons: { itemId: number; image: BoxImage }[] = []
       let pending = false
-      for (const id of this.revealCandidates(box)) {
+      // só os itens da raridade da cor do fundo, se ela for conhecida e sobrar algum
+      const fits = this.revealCandidates(box)
+      const rarity = rarityOf(rb.color)
+      const ofRarity = rarity === null ? [] : fits.filter((id) => this.ds.items.get(id)?.rarity === rarity)
+      for (const id of ofRarity.length > 0 ? ofRarity : fits) {
         const image = this.icons(id, rb.w, rb.h)
         if (image) icons.push({ itemId: id, image })
         else pending = true // ícone ainda carregando: tenta no próximo quadro

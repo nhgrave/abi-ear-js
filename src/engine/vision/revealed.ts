@@ -19,32 +19,49 @@ export type BoxImage = { w: number; h: number; rgba: Uint8ClampedArray }
 
 const at = (img: Rgba, x: number, y: number) => (y * img.w + x - (img.x0 ?? 0)) * 4
 
-/** Diferença entre o maior e o menor canal da cor média do fundo, nos dois cantos de baixo da caixa (longe da imagem
- * do item, que fica no centro). */
-export function backgroundTint(img: Rgba, geom: GridGeometry, box: BoxRect): number {
+/** Cor média do fundo nos dois cantos de baixo da caixa (longe da imagem do item, que fica no centro), ou null se
+ * os cantos caem fora do quadro. */
+export function backgroundColor(img: Rgba, geom: GridGeometry, box: BoxRect): [number, number, number] | null {
   const [ox, oy] = cellOrigin(geom, box.col, box.row)
   const bw = Math.round(box.w * geom.pitch)
   const bh = Math.round(box.h * geom.pitch)
   const x0 = img.x0 ?? 0
-  const sum = [0, 0, 0]
+  let r = 0
+  let g = 0
+  let b = 0
   let n = 0
   for (const left of [3, bw - 9]) {
     for (let y = bh - 8; y < bh - 3; y++) {
+      const sy = Math.round(oy) + y
+      if (sy < 0 || sy >= img.h) continue
       for (let x = left; x < left + 6; x++) {
         const sx = Math.round(ox) + x
-        const sy = Math.round(oy) + y
-        if (sx < x0 || sx >= x0 + img.w || sy < 0 || sy >= img.h) continue
+        if (sx < x0 || sx >= x0 + img.w) continue
         const i = at(img, sx, sy)
-        sum[0] += img.data[i]
-        sum[1] += img.data[i + 1]
-        sum[2] += img.data[i + 2]
+        r += img.data[i]
+        g += img.data[i + 1]
+        b += img.data[i + 2]
         n++
       }
     }
   }
-  if (n === 0) return 0
-  const avg = sum.map((v) => v / n)
-  return Math.max(...avg) - Math.min(...avg)
+  return n === 0 ? null : [r / n, g / n, b / n]
+}
+
+/** A raridade (como `rarity` na base) pela cor do fundo da caixa revelada, ou null se a cor não é uma das medidas.
+ * Medido nas gravações (cantos de baixo): dourado ~(44,30,8) nos itens de raridade 5 (Car Battery, Mutant Heart
+ * Sample...), roxo ~(28,21,41) nos de raridade 4 (Portable Jack, Space Boy Comic). Um tooltip ou o cursor por cima
+ * clareia o canto e sai acinzentado, ~(57,48,35), com (r - b) / r ~0,4 contra 0,5–0,9 no dourado: fica de fora. Azul e vermelho ainda sem medida. */
+export function rarityOf([r, g, b]: readonly [number, number, number]): number | null {
+  if (r >= g + 8 && g >= b + 8 && (r - b) / r >= 0.45) return 5 // acinzentado: (r - b) / r ~0,3–0,4
+  if (b >= r + 5 && r >= g + 4) return 4
+  return null
+}
+
+/** Diferença entre o maior e o menor canal da cor média do fundo: colorido pela raridade quando revelada. */
+export function backgroundTint(img: Rgba, geom: GridGeometry, box: BoxRect): number {
+  const c = backgroundColor(img, geom, box)
+  return c ? Math.max(...c) - Math.min(...c) : 0
 }
 
 /** Média de área de um retângulo da fonte em cada pixel do destino; o que cai fora da fonte conta como transparente. */
@@ -173,13 +190,19 @@ export function mergeRevealedPieces(img: Rgba, geom: GridGeometry, boxes: readon
 }
 
 /** Caixa revelada achada num quadro, em células da tela, com a imagem dela para comparar com os ícones. */
-export type RevealedBox = { col: number; row: number; w: number; h: number; image: BoxImage }
+/** `color`: a cor média do fundo (a da raridade). */
+export type RevealedBox = { col: number; row: number; w: number; h: number; image: BoxImage; color: [number, number, number] }
 
 /** As caixas inteiras com imagem abaixo do rótulo (lit) e fundo colorido: as que o jogo revelou. */
 export function revealedBoxes(img: Rgba, geom: GridGeometry, boxes: readonly BoxRect[]): RevealedBox[] {
-  return boxes
-    .filter((b) => b.lit && !b.clipped && backgroundTint(img, geom, b) >= REVEALED_TINT)
-    .map((b) => ({ col: b.col, row: b.row, w: b.w, h: b.h, image: boxImage(img, geom, b) }))
+  const out: RevealedBox[] = []
+  for (const b of boxes) {
+    if (!b.lit || b.clipped) continue
+    const color = backgroundColor(img, geom, b)
+    if (!color || Math.max(...color) - Math.min(...color) < REVEALED_TINT) continue
+    out.push({ col: b.col, row: b.row, w: b.w, h: b.h, image: boxImage(img, geom, b), color })
+  }
+  return out
 }
 
 // O contorno da caixa revelada (gravação 2026-12-20-190538): linha fina de cinza ~125 com ~30–50 dos dois lados. As
