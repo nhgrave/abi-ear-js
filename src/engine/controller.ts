@@ -157,6 +157,9 @@ export class Controller {
     const reads = [...(this.session.layoutChangedAt === changedBefore ? held : []), ...(r.price ? [{ p: r.price, t: r.t }] : [])]
     // os quadros desde a varredura anterior costumam ler o mesmo tooltip: um evento por caixa, com o preço que ficou nela
     const byBox = new Map<string, PriceAssigned>()
+    let titled = false
+    for (const h of reads) if (this.voteTitle(h.p, h.t)) titled = true
+    if (titled) this.rerankPicked()
     for (const h of reads) {
       const a = this.setPrice(h.p, h.t)
       if (!a) continue
@@ -423,21 +426,37 @@ export class Controller {
       if (r.label === null) continue
       const box = this.session.boxContaining(r.col, r.row + off)
       if (!box || box.col !== r.col || box.row !== r.row + off || box.w !== r.w || box.h !== r.h) continue
-      if (box.label === r.label) {
-        this.votes.delete(box.uid) // leitura que confirma: zera uma contestação em curso
-        continue
-      }
-      const v = this.votes.get(box.uid)
-      const n = v && v.label === r.label ? v.n + 1 : 1
-      this.votes.set(box.uid, { label: r.label, n })
-      if (n < VOTES_TO_ACCEPT) continue
-      this.votes.delete(box.uid)
-      if (box.label === null) box.label = r.label
-      else this.session.replaceBox(box, r.label, t)
-      this.labelsSeen = true
-      changed = true
+      if (this.castVote(box, r.label, t)) changed = true
     }
     if (changed) this.rerankPicked() // os perfis do automático podem ter mudado
+  }
+
+  /** Um voto na categoria da caixa; true se ela mudou. */
+  private castVote(box: TrackedBox, label: string, t: number): boolean {
+    if (box.label === label) {
+      this.votes.delete(box.uid) // leitura que confirma: zera uma contestação em curso
+      return false
+    }
+    const v = this.votes.get(box.uid)
+    const n = v && v.label === label ? v.n + 1 : 1
+    this.votes.set(box.uid, { label, n })
+    if (n < VOTES_TO_ACCEPT) return false
+    this.votes.delete(box.uid)
+    if (box.label === null) box.label = label
+    else this.session.replaceBox(box, label, t)
+    this.labelsSeen = true
+    return true
+  }
+
+  /** O nome no alto do tooltip é a categoria da caixa sob o cursor: vota nela se ela ainda não tem categoria (o tooltip
+   * cobre parte da caixa, que sai incerta e sem leitura do rótulo enquanto o cursor fica nela; gravação
+   * 2026-12-20-214632, 00:46:54). Só com o cursor parado nela (o tooltip da vizinha acompanha o cursor por um instante)
+   * e longe da borda. */
+  private voteTitle(p: FramePrice, t: number): boolean {
+    if (p.title == null || !this.ds.typeIds.has(p.title) || !this.session.settled) return false
+    const box = this.session.boxAtScreen(p.x, p.y)
+    if (!box || box.clipped || box.label !== null || this.nearOtherBox(box, p.x, p.y) || !this.cursorRestedOn(box, t)) return false
+    return this.castVote(box, p.title, t)
   }
 
   /** Caixa com tamanho que nenhum item tem = algo cobre o grid (ou células vazias juntadas na borda): vira célula
