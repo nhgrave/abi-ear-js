@@ -122,6 +122,7 @@ export function createRuntime() {
   let lastChunkMs: number | null = null
   let lastFrameMs: number | null = null
   let lastNoCursorMs: number | null = null
+  let lastLeveledMs: number | null = null // último quadro corrigido pela curva dos níveis (filtro de imagem)
   let means: [number, number][] = []
   let scores: number[] = []
   let nearMisses: number[] = []
@@ -179,7 +180,7 @@ export function createRuntime() {
     state.health = {
       audio: audioHealth({ sharing: state.sharing, hasTrack: (live?.stream.getAudioTracks().length ?? 0) > 0, lastChunkMs, now, scores, nearMisses }),
       screen: screenHealth({ sharing: state.sharing, lastFrameMs, now, means }),
-      vendor: vendorHealth({ lastSeen: state.sharing ? (controller?.session.lastSeen ?? null) : null, now, sharingSinceMs: sharingSince }),
+      vendor: vendorHealth({ lastSeen: state.sharing ? (controller?.session.lastSeen ?? null) : null, now, sharingSinceMs: sharingSince, lastLeveledMs }),
       cursor: cursorHealth({ vendorVisible, lastArrowMs: controller?.lastArrowMs ?? null, now, lastNoCursorMs }),
     }
     publishState()
@@ -225,6 +226,7 @@ export function createRuntime() {
       nearMisses = []
       means = []
       lastNoCursorMs = null
+      lastLeveledMs = null
 
       // áudio: worklet -> tempo da página -> worker de escuta
       const audioWorker = (l.audioWorker = new Worker(new URL('./audio.worker.ts', import.meta.url), { type: 'module' }))
@@ -283,6 +285,7 @@ export function createRuntime() {
         for (const out of controller!.confirmLifted(r.t)) onPickupOutcome(out)
         lastFrameMs = r.t
         means.push([r.t, r.mean])
+        if (r.leveled) lastLeveledMs = r.t
         const [w, h] = e.data.size
         if (!state.resolution || state.resolution[0] !== w || state.resolution[1] !== h) state.resolution = [w, h]
         visionWorker.postMessage({ type: 'hint', hint: controller!.hint() } satisfies VisionIn)
