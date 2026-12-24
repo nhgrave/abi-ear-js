@@ -358,7 +358,10 @@ export class VendorSession {
     this.pendingGeometry = null
     const offsetBefore = this.rowOffset
     if (this.prevScan !== null) {
-      const k = estimateRowShift(this.prevScan.boxes, scan.boxes, undefined, this.prevLabels ?? undefined, hints)
+      const k = estimateRowShift(this.prevScan.boxes, scan.boxes, undefined, this.prevLabels ?? undefined, hints, {
+        rows: scan.geometry.rows,
+        uncertain: scan.uncertain,
+      })
       if (k !== null) this.rowOffset -= k
       else this.relocate(scan, this.prevScan)
     }

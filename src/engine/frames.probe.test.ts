@@ -75,7 +75,7 @@ describe.skipIf(!DIR || !OUT)('frames probe', () => {
           out.push(`== ${f} sem vendedor`)
           continue
         }
-        out.push(`== ${f} ${new Date(Number(f)).toISOString()} grid ${JSON.stringify(scan.geometry)} incertas=[${[...scan.uncertain].join(' ')}]`)
+        out.push(`== ${f} ${new Date(Number(f)).toISOString()} grid ${JSON.stringify(scan.geometry)} incertas=[${[...scan.uncertain].join(' ')}] tooltips=${JSON.stringify(scan.overlays)}`)
         const reads = readLabels(g, scan.geometry, scan.boxes, models)
         for (const b of scan.boxes) {
           const r = reads.find((x) => x.col === b.col && x.row === b.row)
