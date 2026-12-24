@@ -298,6 +298,8 @@ export class VendorSession {
     const box = this.boxes.get(key)
     this.boxes.delete(key)
     if (box !== undefined && box.hasData) this.removed.set(key, [nowMs, box])
+    // as vencidas não voltam mais (`restorable`): sem isso o mapa guardava toda caixa removida da visita
+    for (const [k, [when]] of this.removed) if (nowMs - when > RESTORE_WINDOW_MS) this.removed.delete(k)
   }
 
   /** A caixa removida que `nw` (já em coordenadas de conteúdo) traz de volta: mesmo lugar, mesmo tamanho, há pouco. */

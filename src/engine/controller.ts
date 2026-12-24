@@ -368,6 +368,9 @@ export class Controller {
   private newSession(): void {
     this.session = new VendorSession()
     this.votes.clear()
+    // os near-misses e as células vermelhas eram da sessão anterior (outro vendedor, ou Limpar)
+    this.misses = []
+    this.reds = []
   }
 
   private seenLabels(): string[] {
