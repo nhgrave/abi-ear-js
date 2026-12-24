@@ -76,8 +76,10 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   - [ ] Caixa fantasma quando o canto do quadro da dica "R Girar" cai no alto de uma célula vermelha do arrasto
     (gravação 192442, 19:26:38: virou uma 1x1 sem categoria que ficou no grid). Estreitar a busca do rótulo para o
     começo da linha resolve, mas derruba caixas de rótulo cortado no topo em dois quadros de referência.
-  - [ ] O tooltip com a seta do cursor sobre a cantoneira de cima não é achado (`findOverlays`): o contorno da seta
+  - [x] O tooltip com a seta do cursor sobre a cantoneira de cima não é achado (`findOverlays`): o contorno da seta
     corta a cantoneira. Juntar as falhas da máscara inteira cria cantos falsos no texto; precisa de outra regra.
+    Feito em 24/12: sem o canto de cima à esquerda, o retângulo sai dos outros três alinhados (os mais perto
+    primeiro). Na 2026-11-14-015044, de 3 para 11 tooltips achados em 4 s.
   - "Sem som" no replay (38 pegadas do app): nas gravações do protótipo (02/11) o relógio do áudio tem desvio de
     ~550 ms em relação ao log do app, e há pegadas registradas duas vezes; na 220143 (gravador novo) são 0. Não é
     falha do ouvido.
@@ -177,8 +179,9 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     mesmo lugar e tamanho com outro rótulo lido conta como conflito, e com a reorganização pendente a leitura com algo
     coberto e ainda com caixa fora do lugar espera, por no máximo 3 s (`session.ts`, testes em `reflow.test.ts`).
   - [ ] Collectibles de 2 de largura (en) não tem modelo de rótulo: a (2,1) 2x1 da 015044 fica sem categoria.
-  - [ ] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
+  - [x] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
     `findOverlays`: a coluna do canto direito fica apagada e a regra de tooltip cortado (`TOOLTIP_W`) não vale.
+    Feito em 24/12: os dois cantos da esquerda e a borda da imagem (015044, 04:51:54: [1690,361,1920,448]).
   - [ ] Com mais de um perfil em uso, um perfil sem pool naquele preço entra com todas as pools da categoria
     (`profilePriors`): no automático do Field Merchant (perfis 4, 5 e 10) o preço quase não reduz a lista.
 
@@ -198,9 +201,11 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   de cantos coloridos. Só com categoria lida na de cima: com a caixa cortada pelo alto da tela, os pedaços de baixo
   viravam uma caixa falsa. Passar à visão as caixas que a sessão conhece não bastava: a compra reorganiza e revela no
   mesmo instante, e a sessão já guardava a caixa em pedaços. Replay: Mutant Heart identificado na 190317.
-- [ ] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
+- [x] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
   uma compra com revelação; no replay elas vão para caixas 2x3 Uncommon Mystery Cargo, e o gravador não perdeu
   quadros. Provável diferença de quais quadros o ao vivo analisou durante a reorganização.
+  Em 24/12 o replay pulando 35% dos quadros ao acaso (`ABI_REPLAY_DROP`, 3 sementes) também põe as quatro em caixas:
+  o ao vivo de então era a 0.3.1, sem o contorno das reveladas nem a rolagem pela categoria da 0.3.3.
 - [x] Grid lido com a célula em dobro (gravação 2026-11-29-211510, Field Merchant, en): o estoque era quase todo de
   caixas de 2 de largura em colunas pares, e dentro de uma caixa não há linha de célula, então quase todo vão entre
   linhas mede 2 células. Quando a busca com a célula conhecida falha (tooltip, arrasto), a busca na tela toda escolhe
@@ -226,10 +231,13 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   divisórias fracas de cada célula e em volta um contorno claro; a imagem do item apaga parte das de dentro e a caixa
   saía em pedaços incertos. `outlinedRevealed`/`joinOutlined` acham a caixa pelo contorno. Ganhos: Sound-Muffling
   Cotton (190538), Car Battery (214632), Mutant Heart Sample 1 min antes (190317); sem mudança nas outras 11.
-- [ ] Caixas reveladas que o ícone não identifica: o Hydraulic Expander (190538) bate 0,47 com folga de 0,24 (o
+- [x] Caixas reveladas que o ícone não identifica: o Hydraulic Expander (190538) bate 0,47 com folga de 0,24 (o
   ícone da base tem 43x64 e é outra imagem; não há ícone maior no abi-assets) e o Gold Cube 1x1 (214632) bate 0,58
   com folga de 0,06 (o rótulo cobre a imagem; outros itens dourados ficam perto). Ideia: aceitar nota menor quando a
   folga é grande, medindo falsos positivos nas rodadas.
+  Feito em 24/12: a cor do fundo dá a raridade (dourado 5, roxo 4, `rarityOf`) e só os itens dela entram; nota a
+  partir de 0,4 vale com folga de 0,2 sobre todos os itens do tamanho (o Expander bate 0,44–0,48 contra ~0,21; nas
+  reveladas só de qualidade o melhor fica em até 0,28). O Gold Cube continua de fora (Gold Phone a 0,52).
 - [x] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não baixa mais `data/items/index.json` e
   `data/merchant/audio.json` direto; os endereços agora estão nos atributos `data-item-index-url` e
   `data-merchant-audio-url`, e o carregador da página ainda os lê. Corrigido em 03/12. A base 1.0.0.151.24 é igual à
