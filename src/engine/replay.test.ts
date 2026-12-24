@@ -6,6 +6,8 @@
  * ABI_REPLAY_OUT=<arquivo> grava a tabela (o vitest esconde o console de testes que passam);
  * ABI_LABEL_MODELS=<arquivos, separados por vírgula> lê os rótulos com esses modelos juntos e conta a categoria de cada pegada do log que tem uma;
  * ABI_REPLAY_FRAME_MS=<ms> intervalo mínimo entre quadros analisados (padrão 100, como a página ao vivo; 0 usa todos);
+ * ABI_REPLAY_FILTER=<especificação>: filtro de imagem nos quadros, como os da NVIDIA ("sat=0,contrast=1.2"; veja
+ *   image-filters.ts), para medir a visão com eles.
  * ABI_REPLAY_DROP=<0..1> e ABI_REPLAY_SEED=<n>: pula ao acaso essa fração dos quadros (a página ao vivo ocupada);
  * ABI_REPLAY_WINDOW=<de>,<até> janela da atribuição em ms antes do som (padrão a de attribution.ts), para comparar;
  * ABI_REPLAY_SNAPSHOTS=<t1>,<t2>... grava no resumo o grid da página (caixas, categoria, pegadas) no primeiro quadro
@@ -22,6 +24,7 @@ import { Controller, type PickupOutcome, type PriceAssigned } from './controller
 import { Dataset } from './data/dataset'
 import { FramePipeline, type FrameResult } from './pipeline'
 import { rgbaToGray } from './vision/image'
+import { parseFilter } from './image-filters'
 import { cellKey } from './vision/types'
 import type { LabelModels } from './vision/label-reader'
 import type { DigitModels } from './vision/price-reader'
@@ -41,6 +44,7 @@ const FRAME_MS = Number(process.env.ABI_REPLAY_FRAME_MS ?? 100) // a página ao 
 // fração dos quadros pulados ao acaso (semente ABI_REPLAY_SEED): imita a página ao vivo ocupada, que analisa outros
 // quadros que o replay; para achar diferenças que só aparecem ao vivo
 const DROP = Number(process.env.ABI_REPLAY_DROP ?? 0)
+const FILTER = parseFilter(process.env.ABI_REPLAY_FILTER ?? '') // filtro de imagem nos quadros (image-filters.ts)
 let dropSeed = Number(process.env.ABI_REPLAY_SEED ?? 1) >>> 0
 const dropNext = () => ((dropSeed = (Math.imul(dropSeed, 1103515245) + 12345) >>> 0) / 2 ** 32) < DROP
 // janela da atribuição em teste (ABI_REPLAY_WINDOW=150,400): só para medir alternativas
@@ -264,9 +268,10 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
           continue
         }
         lastFrameT = frames[fi].t
-        const img = decode(readFileSync(frames[fi].path), { useTArray: true, formatAsRGBA: true })
-        const gray = rgbaToGray(img.data as unknown as Uint8ClampedArray, img.width, img.height)
-        const r = pipeline.process(gray, frames[fi].t, controller.hint(), { w: img.width, h: img.height, data: img.data })
+        const raw = decode(readFileSync(frames[fi].path), { useTArray: true, formatAsRGBA: true })
+        const img = FILTER({ w: raw.width, h: raw.height, data: raw.data as unknown as Uint8ClampedArray })
+        const gray = rgbaToGray(img.data, img.w, img.h)
+        const r = pipeline.process(gray, frames[fi].t, controller.hint(), { w: img.w, h: img.h, data: img.data })
         if (r.labelMs !== undefined) labelMs.push(r.labelMs)
         if (r.priceMs !== undefined) prices.ms.push(r.priceMs)
         notePrice(r, controller.onFrame(r))
