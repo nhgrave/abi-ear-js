@@ -219,7 +219,7 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   quadros saíam em dobro, agora 0); e a sessão com caixas só troca de célula depois de 2 s de leituras seguidas (sem
   caixas, troca na hora: na 2026-11-02-160053 a primeira leitura teve meia célula e nenhuma caixa). A célula em dobro
   não era o que derrubava o replay da 211510: ver o item da rolagem abaixo.
-- [ ] Rolagem confundida num estoque repetitivo (replay da 2026-11-29-211510): `estimateRowShift` mede a rolagem só
+- [x] Rolagem confundida num estoque repetitivo (replay da 2026-11-29-211510): `estimateRowShift` mede a rolagem só
   pelo formato e posição das caixas; com fileiras e fileiras de 2x2 iguais, rolar 0 ou 2 linhas explica quase as
   mesmas caixas, e o replay ancorou errado já na rolagem do começo (13 pegadas na caixa errada, 15 sem caixa; o ao
   vivo acertou as 29, por ter analisado outros quadros). Ideia: casar também os rótulos lidos (a categoria) no
@@ -227,6 +227,12 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   Em 20/12 `estimateRowShift` passou a casar a categoria lida (uma caixa só casa com outra da mesma categoria ou sem
   categoria lida), o que resolveu a 2026-11-29-190317 (colunas de 2x3 a cada 3 linhas). Falta medir a 211510, que
   não está nas rodadas.
+  Medida em 24/12: ainda errada (4 iguais ao ao vivo, 13 na caixa errada, 15 sem caixa). Às 00:15:13.8 um tooltip
+  cobria 27 células e só 2 caixas de antes caíam fora dele; as duas casavam com a rolagem certa, mas a fração de 40%
+  era contada contra todas as 9, e a sessão punha a vista abaixo de tudo. Agora a fração conta só as caixas que,
+  deslocadas, caem inteiras na tela e fora das células cobertas: as 33 pegadas na caixa do ao vivo (linhas com -1
+  constante), 174 preços, Graphics Card identificado. A mesma correção desfez o pulo de +8 linhas na 190317 que os
+  tooltips novos tinham trazido.
 - [x] Caixas reveladas pelo contorno claro (20/12, gravação 2026-12-20-190538): dentro da revelada o jogo desenha as
   divisórias fracas de cada célula e em volta um contorno claro; a imagem do item apaga parte das de dentro e a caixa
   saía em pedaços incertos. `outlinedRevealed`/`joinOutlined` acham a caixa pelo contorno. Ganhos: Sound-Muffling
@@ -246,6 +252,18 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   A extração reproduz a base antiga campo a campo; o que mudou é do jogo: pesos dos itens em 42 dos 82 grupos (158
   dos 242 pools), o Double-Neck Lute fora de um pool da Mystery Cargo de 70.000, e os perfis sem mapa 6 e 9 (com 68
   pools) fora da base. Itens, tamanhos, sons, categorias, preços das caixas e imagens não mudaram.
+
+## 5b. Rodadas de 24/12 (16 gravações, `r00` a `r09`)
+
+- Tooltips: com a seta sobre o canto de cima à esquerda (o caso comum: o tooltip nasce na ponta da seta) ele não era
+  achado; agora sai dos outros cantos. Preços gravados nas 16 gravações de 425 para ~2.500, nenhum fora das pools;
+  atribuição e categorias contra o app desktop iguais.
+- O nome no alto do tooltip vota na categoria da caixa sob o cursor parado quando ela não tem (a caixa coberta pelo
+  tooltip fica incerta e sem leitura do rótulo). Deu o Gold Cube na 214632 (com a categoria, o Gold Phone sai).
+- Reveladas: raridade pela cor do fundo; nota menor com folga grande (Hydraulic Expander).
+- Página: pegada e avisos acima do grid, painel fixo embaixo em janela estreita, texto do grid que cresce, contraste e
+  foco; captura que não religa ao parar durante o começo; erros seguidos da visão param com aviso.
+- Replay: `ABI_REPLAY_DROP` (página ocupada), `probe.sh revealed`, linhas com diferença constante contam como iguais.
 
 ## 6. Como trabalhar
 
