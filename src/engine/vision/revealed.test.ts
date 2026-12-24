@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accepts, backgroundTint, boxImage, rarityOf, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
+import { accepts, backgroundTint, boxImage, rarityOf, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type BoxImage, type IconSource } from './revealed'
 import { rgbaToGray, type Gray } from './image'
 import type { BoxRect, GridGeometry, GridScan } from './types'
 import type { Rgba } from './vendor-tab'
@@ -259,5 +259,29 @@ describe('accepts', () => {
     expect(accepts(0.58, 0.52)).toBe(false) // Gold Cube contra Gold Phone: parecidos demais
     expect(accepts(0.28, 0.25)).toBe(false) // revelada só a qualidade (sem item à mostra)
     expect(accepts(0.38, 0.1)).toBe(false) // nota baixa demais mesmo com folga
+  })
+})
+
+describe('identify with a lower score', () => {
+  // padrões independentes: a caixa é a soma de 4, e cada um bate ~0,5 com ela (1/√4)
+  const SIZE = 48 * 48
+  const pattern = (seed: number) => {
+    let x = seed
+    return Float64Array.from({ length: SIZE }, () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32) - 0.5)
+  }
+  const image = (v: Float64Array): BoxImage => {
+    const rgba = new Uint8ClampedArray(SIZE * 4)
+    v.forEach((g, i) => rgba.set([128 + g * 60, 128 + g * 60, 128 + g * 60, 255], i * 4))
+    return { w: 48, h: 48, rgba }
+  }
+  const [a, b, c, d, e] = [1, 2, 3, 4, 5].map(pattern)
+  const box = image(a.map((v, i) => v + b[i] + c[i] + d[i]))
+
+  it('a lone candidate needs the wide margin over the other items of the size too', () => {
+    const only = [{ itemId: 1, image: image(a) }]
+    expect(identify(box, only)).toMatchObject({ itemId: 1 }) // sem rivais: o segundo é 0
+    expect(identify(box, only, () => [image(e)])).toMatchObject({ itemId: 1 }) // rival que não se parece
+    expect(identify(box, only, () => [image(b)])).toBeNull() // rival tão parecido quanto
+    expect(identify(box, only, () => null)).toBeNull() // ícones dos rivais carregando
   })
 })

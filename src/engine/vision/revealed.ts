@@ -152,7 +152,11 @@ export function iconScore(box: BoxImage, icon: BoxImage): number {
 }
 
 /** O item da caixa revelada entre os candidatos, ou null se nenhum bate o bastante ou dois batem parecido. */
-export function identify(box: BoxImage, icons: { itemId: number; image: BoxImage }[]): { itemId: number; score: number } | null {
+export function identify(
+  box: BoxImage,
+  icons: { itemId: number; image: BoxImage }[],
+  rivals?: () => BoxImage[] | null,
+): { itemId: number; score: number } | null {
   let best = { itemId: -1, score: -Infinity }
   let second = 0
   for (const { itemId, image } of icons) {
@@ -162,7 +166,16 @@ export function identify(box: BoxImage, icons: { itemId: number; image: BoxImage
       best = { itemId, score }
     } else if (score > second) second = score
   }
-  return accepts(best.score, second) ? best : null
+  if (!accepts(best.score, second)) return null
+  if (best.score >= MIN_SCORE && best.score - second >= MIN_MARGIN) return best
+  // pela nota menor: a folga vale também contra `rivals` (os outros itens do tamanho, fora da categoria e da raridade).
+  // Com um só candidato o segundo seria 0 e qualquer nota acima de 0,4 passaria (o item certo pode não estar entre
+  // eles: categoria lida errada, base mais velha que o jogo). null de `rivals`: ícones ainda carregando
+  if (!rivals) return best
+  const others = rivals()
+  if (others === null) return null
+  for (const image of others) second = Math.max(second, iconScore(box, image))
+  return best.score - second >= MIN_MARGIN_WIDE ? best : null
 }
 
 export const MAX_ITEM_CELLS = 3 // maior largura e altura de item na base

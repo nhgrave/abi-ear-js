@@ -244,7 +244,17 @@ export class Controller {
         else pending = true // ícone ainda carregando: tenta no próximo quadro
       }
       if (pending) continue
-      const hit = identify(rb.image, icons)
+      const rivals = () => {
+        const out: BoxImage[] = []
+        for (const [id, it] of this.ds.items) {
+          if (it.size[0] !== rb.w || it.size[1] !== rb.h || icons.some((x) => x.itemId === id)) continue
+          const image = this.icons!(id, rb.w, rb.h)
+          if (image === null) return null
+          out.push(image)
+        }
+        return out
+      }
+      const hit = identify(rb.image, icons, rivals)
       if (!hit) continue
       box.revealedItem = hit.itemId
       this.rerank(box)
