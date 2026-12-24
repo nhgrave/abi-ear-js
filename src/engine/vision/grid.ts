@@ -452,12 +452,16 @@ export function findOverlays(gray: Gray, geom: GridGeometry): Rect[] {
   }
   const tl: [number, number][] = [] // (y, x) na ordem de np.nonzero, só os 100 primeiros
   const br: [number, number][] = []
+  const tr: [number, number][] = [] // os outros dois cantos: para o tooltip sem um dos de cima ou da direita
+  const bl: [number, number][] = []
   for (let y = 0; y < bh; y++) {
     for (let x = 0; x < bw; x++) {
       const i = y * bw + x
       if (!bright[i]) continue
       if (tl.length < 100 && y < bh - k && x < bw - k && !bright[i + k * bw + k] && run(x, y, 1, 0) && run(x, y, 0, 1)) tl.push([y, x])
       if (br.length < 100 && y >= k && x >= k && !bright[i - k * bw - k] && run(x, y, -1, 0) && run(x, y, 0, -1)) br.push([y, x])
+      if (tr.length < 100 && y < bh - k && x >= k && !bright[i + k * bw - k] && run(x, y, -1, 0) && run(x, y, 0, 1)) tr.push([y, x])
+      if (bl.length < 100 && y >= k && x < bw - k && !bright[i - k * bw + k] && run(x, y, 1, 0) && run(x, y, 0, -1)) bl.push([y, x])
     }
   }
 
@@ -510,6 +514,29 @@ export function findOverlays(gray: Gray, geom: GridGeometry): Rect[] {
     const rect: Rect = [x, y, Math.min(w, Math.trunc(x + TOOLTIP_W * pitch)), Math.min(h, Math.trunc(y + TOOLTIP_H * pitch))]
     if (!rects.some(([xa, ya, xb, yb]) => xa <= x && x <= xb && ya <= y && y <= yb) && dark(rect)) {
       rects.push(rect) // (fora das letras do próprio tooltip)
+    }
+  }
+  // um canto apagado: o retângulo pelos outros. Os cantos que sobram precisam se alinhar (mesma coluna, mesma linha)
+  const fits = (rw: number, rh: number) => 1.2 * pitch <= rw && rw <= TOOLTIP_MAX_W * pitch && 0.7 * pitch <= rh && rh <= TOOLTIP_MAX_H * pitch
+  const covered = (x: number, y: number) => rects.some(([xa, ya, xb, yb]) => xa <= x && x <= xb && ya <= y && y <= yb)
+  const add = (rect: Rect) => {
+    if (fits(rect[2] - rect[0], rect[3] - rect[1]) && !covered(rect[0], rect[1]) && !covered(rect[2], rect[3]) && dark(rect)) rects.push(rect)
+  }
+  // a seta do cursor sobre o canto de cima à esquerda (o contorno escuro dela corta a cantoneira, gravação
+  // 2026-11-14-015044): o de cima à direita e o de baixo à esquerda dão o lado de cima e o esquerdo
+  for (const [yb, xb] of br) {
+    if (covered(xb + sx0, yb + sy0)) continue
+    const top = tr.find(([y, x]) => Math.abs(x - xb) <= 1 && fits(pitch * 2, yb - y))
+    const left = bl.find(([y, x]) => Math.abs(y - yb) <= 1 && fits(xb - x, pitch))
+    if (top && left) add([left[1] + sx0, top[0] + sy0, xb + sx0, yb + sy0])
+  }
+  // tooltip largo encostado na borda direita da imagem (borda esquerda em x≈1690 em 1080p, além da largura típica
+  // TOOLTIP_W): sem os cantos da direita, os dois da esquerda e a borda da imagem
+  if (sx1 === w) {
+    for (const [ya, xa] of tl) {
+      if (covered(xa + sx0, ya + sy0) || tr.some(([y, x]) => Math.abs(y - ya) <= 1 && x > xa)) continue
+      const below = bl.find(([y, x]) => Math.abs(x - xa) <= 1 && fits(pitch * 2, y - ya))
+      if (below) add([xa + sx0, ya + sy0, w, below[0] + sy0])
     }
   }
   return rects
