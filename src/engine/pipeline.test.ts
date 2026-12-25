@@ -44,16 +44,21 @@ describe.skipIf(!hasFixtures('frames', 'live_vendor_backpack.json'))('pipeline',
 })
 
 describe('vendorByLabels', () => {
+  const vendor: GridGeometry = { x0: 1255, y0: 190, pitch: 64, cols: 9, rows: 9 }
   const read = (n: number, unread = 0) => [
     ...Array.from({ length: n }, () => ({ label: 'Mystery Cargo' })),
     ...Array.from({ length: unread }, () => ({ label: null })),
   ]
 
   it('takes the screen as the vendor with enough mystery cargo categories read (tab not recognized)', () => {
-    expect(vendorByLabels(read(LABELS_FOR_VENDOR))).toBe(true)
+    expect(vendorByLabels(read(LABELS_FOR_VENDOR), vendor)).toBe(true)
   })
 
   it('does not with fewer categories, however many boxes have unread text', () => {
-    expect(vendorByLabels(read(LABELS_FOR_VENDOR - 1, 10))).toBe(false)
+    expect(vendorByLabels(read(LABELS_FOR_VENDOR - 1, 10), vendor)).toBe(false)
+  })
+
+  it('does not on a 10-column grid: the stash has items named like categories (recording 2026-12-25-014140)', () => {
+    expect(vendorByLabels(read(6), { ...vendor, cols: 10 })).toBe(false)
   })
 })

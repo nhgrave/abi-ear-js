@@ -80,7 +80,7 @@ const REL_DIFF = 8 // diferença mínima entre as medianas do canal maior das du
 const REL_UNIFORM = 0.8 // fração mínima dos pixels de cada metade perto da mediana dela (a aba é lisa)
 const REL_WARMER = 6 // quanto a ativa é mais quente que a outra (31 sem filtro, 15 com a saturação pela metade)
 const REL_GRAY = 3 // vermelho menos azul até isto nas duas metades: imagem sem cor
-const VENDOR_COLS = 9 // o grid do vendedor; o armazém tem 10 colunas (linhas de itens dourados acima dele passavam)
+export const VENDOR_COLS = 9 // o grid do vendedor; o armazém tem 10 colunas (linhas de itens dourados acima dele passavam)
 const REL_RUN = [0.25, 0.7] // a aba é uma faixa de ~0,44 célula de altura (28 px numa célula de 64)
 const REL_GAP = 0.3 // vão máximo dentro da faixa, em células (as linhas do texto da aba não passam)
 

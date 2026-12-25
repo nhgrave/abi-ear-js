@@ -55,7 +55,7 @@ describe.skipIf(!RECS || !OUT)('filters probe', () => {
       if (!scan) return { scan, accepted: false, labels: 0 }
       const labels = readLabels(g, scan.geometry, scan.boxes, models)
       const tab = vendorTab(img, scan.geometry)
-      return { scan, accepted: tab === 'purchase' || (tab === null && vendorByLabels(labels)), labels: labels.filter((r) => r.label !== null).length }
+      return { scan, accepted: tab === 'purchase' || (tab === null && vendorByLabels(labels, scan.geometry)), labels: labels.filter((r) => r.label !== null).length }
     }
 
     const pos: { id: string; img: Img }[] = []
