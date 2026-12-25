@@ -13,7 +13,9 @@ export type Levels = { black: number; bg: number; border: number; text: number; 
 
 /** Os níveis sem filtro (medianas em 126 quadros de 18 gravações; 80% deles com fundo 14–16, borda 66, texto 190–191). */
 export const REFERENCE = { black: 0, bg: 16, border: 66, text: 191 }
-const TOLERANCE = { black: 4, bg: 3, border: 10, text: 27 } // dentro disto, é a imagem sem filtro
+// dentro disto, é a imagem sem filtro. A borda varia sozinha (90 com 4 caixas reveladas na gravação 2026-11-07-160851,
+// com fundo, texto e preto na referência); um filtro de brilho, contraste, gama ou exposição tira o fundo do lugar
+const TOLERANCE = { black: 4, bg: 3, border: 30, text: 27 }
 const MIN_CELLS = 4 // caixas com texto para confiar na medida
 const CRUSHED = 4 // fundo a menos disto do preto: o filtro esmagou os escuros
 

@@ -152,8 +152,8 @@ export class FramePipeline {
         }
         labelMs = performance.now() - t0
       }
-      // os níveis do vendedor (ou de uma tela de mesmo estilo), não os da aba Sell
-      if (found && tab !== 'sell') this.levels.update(measureLevels(raw, found.geometry))
+      // só os níveis do vendedor: o armazém e o saque têm outro fundo e outra borda nos itens (gravação 2026-11-07-160851)
+      if (found && tab === 'purchase') this.levels.update(measureLevels(raw, found.geometry))
       if (found && tab === 'purchase') this.lastScan = found
       if (found && rgba && tab === 'purchase') revealed = revealedBoxes(rgba, found.geometry, found.boxes)
     }
