@@ -28,6 +28,8 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | Replay as a busy live page (drop a share of frames at random) | `ABI_REPLAY_DROP=0.3 ABI_REPLAY_SEED=<n> bash scripts/replay.sh ...` |
 | Rebuild the digit models (tooltip price) | `bash scripts/build-digits.sh [--except <name>]` |
 | Rebuild the tooltip title models (category name above the price) | `bash scripts/build-titles.sh <name>:<en\|pt> ...` (slow: background) |
+| Replay with an image filter like NVIDIA Freestyle | `ABI_REPLAY_FILTER="bright=40" bash scripts/replay.sh ...` (steps in `src/engine/image-filters.ts`) |
+| Vision under 30 filters on the labels-truth frames, with non-vendor negatives | `ABI_PROBE_RECS=$REC_ROOT ABI_PROBE_OUT=<file> [ABI_PROBE_LEVELS=1] [ABI_PROBE_NEG=0] npx vitest run src/engine/filters.probe.test.ts` (slow with negatives: background) |
 | Round without noise weights / without lifted-box confirmation | `ABI_REPLAY_WHITEN=0` / `ABI_REPLAY_LIFTED=0 bash scripts/replay.sh ...` |
 
 Groups: `en` = the 5 English recordings with the desktop app log (the attribution and category reference);
@@ -67,6 +69,15 @@ the start of a recording is expected and is not a recorder problem: only gaps be
 If nothing went wrong, write "Nenhuma: …" with the one line that shows it, such as "44 de 44 iguais ao vivo fora do buraco
 de 9,6 s do gravador". Propose and wait: do not start a fix the author has not asked for. Open items the author
 accepts go to `docs/superpowers/next-steps.md`.
+
+## Image filters (NVIDIA Freestyle, ReShade)
+The grid is found with any filter (local contrast and periodicity). Two things depended on fixed levels: the Purchase
+tab (orange) and the box borders (gray above 50). `vendor-tab.ts` falls back to the brighter and warmer half of the
+bar (9-column grid, a strip ~0.44 cell tall), and the pipeline takes the screen as the vendor with 4 categories read;
+`vision/levels.ts` measures box background, border and label text on the vendor grid and maps them back to 16/66/191.
+Without a filter the curve stays off: a round must stay identical to the previous one and print no
+`quadros com a curva dos níveis` line. `negatives.txt` lists stash, loot and Sell frames: none may be accepted as the
+vendor without a filter. Before 24/12, `bright=40` gave 0 pickups assigned and 0 prices (the friend's empty list).
 
 ## Reading the results
 - `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a

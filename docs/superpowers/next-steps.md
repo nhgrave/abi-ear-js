@@ -273,3 +273,18 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
 - Referências locais: gravações em `C:\Users\<usuário>\abi-ear-spike\2026-11-02-1433\`; o log do app desktop das
   gravações até 03/11 fica em `C:\Users\<usuário>\AppData\Roaming\abi-ear\abi-ear.log`. Os fixtures de teste
   (`tests/fixtures/`) foram exportados uma vez de `abi-ear/tools/export_golden.py` e não mudam mais.
+
+## 5c. Filtros de imagem (NVIDIA) — 24/12
+
+Um usuário com filtros da NVIDIA ficou com a lista vazia. Feito: aba Purchase reconhecida pelo contraste entre as duas
+metades da barra (com reserva pelas categorias lidas), calibração dos níveis de cinza pelo grid do vendedor e aviso no
+indicador "Vendedor". Medido com filtros simulados (`ABI_REPLAY_FILTER`, `filters.probe.test.ts`): com brilho +40 o
+código anterior não atribuía nenhuma pegada nem preço; agora fica perto do resultado sem filtro. Sem filtro as 17
+gravações ficaram idênticas.
+
+Em aberto:
+- Confirmar com uma gravação ou print do usuário com o filtro ligado (os filtros simulados são aproximações).
+- Preto e branco com contraste perde preços (175722: 166 contra 221) e o preset "noite" perde tooltips: o nível do
+  texto no tooltip podia ser medido no próprio tooltip.
+- Vinheta forte ainda perde ~10% das caixas (a curva é global; precisaria de níveis por região).
+- Raridade e caixa levantada ainda dependem de cor: em preto e branco a raridade vira null (compara com todos os itens).
