@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FramePipeline, LABELS_FOR_VENDOR, SCAN_INTERVAL_MS, scanVendor, vendorByLabels } from './pipeline'
+import { FramePipeline, labelsNeeded, LABELS_FOR_VENDOR, SCAN_INTERVAL_MS, scanVendor, vendorByLabels } from './pipeline'
 import { hasFixtures, readGray, fixturePath, readJson } from '../test-utils/fixtures'
 import type { GridGeometry } from './vision/types'
 import type { LabelModels } from './vision/label-reader'
@@ -60,5 +60,28 @@ describe('vendorByLabels', () => {
 
   it('does not on a 10-column grid: the stash has items named like categories (recording 2026-12-25-014140)', () => {
     expect(vendorByLabels(read(6), { ...vendor, cols: 10 })).toBe(false)
+  })
+})
+
+describe('labelsNeeded', () => {
+  const vendor: GridGeometry = { x0: 1255, y0: 190, pitch: 64, cols: 9, rows: 9 }
+  const stash: GridGeometry = { ...vendor, cols: 10 }
+
+  it('reads the labels on the Purchase tab, whatever the columns', () => {
+    expect(labelsNeeded('purchase', vendor)).toBe(true)
+    expect(labelsNeeded('purchase', stash)).toBe(true)
+  })
+
+  it('reads them with no tab recognized on a vendor-wide grid: the categories can still make it the vendor', () => {
+    expect(labelsNeeded(null, vendor)).toBe(true)
+  })
+
+  it('reads them without the color image (tab not looked for)', () => {
+    expect(labelsNeeded(undefined, stash)).toBe(true)
+  })
+
+  it('skips them where the frame is turned down anyway: the Sell tab, and no tab on another grid (stash, 2026-12-25-014140)', () => {
+    expect(labelsNeeded('sell', vendor)).toBe(false)
+    expect(labelsNeeded(null, stash)).toBe(false)
   })
 })

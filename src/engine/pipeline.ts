@@ -25,6 +25,14 @@ export function vendorByLabels(labels: { label: string | null }[], geometry: Gri
   return false
 }
 
+/** Os rótulos só são lidos onde podem mudar o destino do quadro. O controller recusa a aba Sell e, com a imagem em
+ * cores, a tela sem a aba Purchase; sem aba reconhecida, só um grid de 9 colunas ainda vira o vendedor pelas
+ * categorias. A leitura no armazém cheio custava ~320 ms por varredura (p95, gravação 2026-12-25-014140). */
+export function labelsNeeded(tab: VendorTab | undefined, geometry: GridGeometry): boolean {
+  if (tab === 'sell') return false
+  return tab !== null || geometry.cols === VENDOR_COLS
+}
+
 /** Leitura do rótulo de uma caixa inteira, em células da tela. `label` já normalizado (nome do tipo na base) ou null;
  * `hasText`: havia texto na faixa do rótulo (rótulo ou não). */
 export type LabelReading = { col: number; row: number; w: number; h: number; label: string | null; hasText: boolean }
@@ -126,7 +134,7 @@ export class FramePipeline {
       this.lastGrid = found ? found.geometry : null
       this.lastScan = null
       if (found && rgba) tab = vendorTab(rgba, found.geometry)
-      if (found && this.models) {
+      if (found && this.models && labelsNeeded(tab, found.geometry)) {
         const t0 = performance.now()
         labels = readLabels(gray, found.geometry, found.boxes, this.models)
         if (tab === null && vendorByLabels(labels, found.geometry)) tab = 'purchase'
