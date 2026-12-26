@@ -303,6 +303,13 @@ describe.skipIf(!hasFixtures('merchant.json'))('controller', () => {
       expect(c.session.boxes.get('7,1')!.picks).toBe(1)
     })
 
+    it('counts every session swap, so the recording log marks it', () => {
+      expect(c.sessions).toBe(0)
+      c.clear()
+      c.clear()
+      expect(c.sessions).toBe(2)
+    })
+
     it('vision_tracks_the_vendor_grid_only_after_reading_a_box_label', () => {
       c.onFrame(frame(1_000, SCAN))
       expect(c.hint()).toEqual(GEOM) // antes do primeiro rótulo da página: como a v0.1

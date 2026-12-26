@@ -52,6 +52,8 @@ const candidateView = (c: Candidate): CandidateView => ({
 
 export class Controller {
   session = new VendorSession()
+  /** Sessões trocadas desde a criação (Limpar, outro vendedor, estoque muito mudado): o registro marca cada troca. */
+  sessions = 0
   profileChoice: ProfileChoice = 'auto'
   vendorVisible = false
   /** Algum rótulo já foi confirmado desde que a página abriu: o jogo está num idioma que a página lê. Só então valem
@@ -380,6 +382,7 @@ export class Controller {
 
   private newSession(): void {
     this.session = new VendorSession()
+    this.sessions++
     this.votes.clear()
     // os near-misses e as células vermelhas eram da sessão anterior (outro vendedor, ou Limpar)
     this.misses = []

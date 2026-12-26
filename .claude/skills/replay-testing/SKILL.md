@@ -36,7 +36,12 @@ Groups: `en` = the 5 English recordings with the desktop app log (the attributio
 `pt` = recordings whose `labels-truth.json` says `"language": "pt"`; `all` = both. Known recordings: `recordings.md`.
 
 ## Analyzing a new recording
-1. Read `events.jsonl` pickups: `grep '"type":"pickup"' <rec>/events.jsonl` (outcome, reason, box, label).
+1. Read `events.jsonl` pickups: `grep '"type":"pickup"' <rec>/events.jsonl` (outcome, reason, box, label; since
+   26/12 also `hits`, every sound that entered the pickup, and the box `picks` and `candidates` after it).
+   `grep '"type":"session"'`: the vendor session the page had when the recording started (`reason: "start"`, what came
+   from before the recording), when the grid was cleared (`"clear"`) and when the page swapped sessions by itself
+   (`"new"`). Each box with data lists its sounds (mean score, times heard) and its list. A box whose list differs from
+   its twin's with no pickup in the recording to explain it: look at its `sounds` in the `start` snapshot.
 2. `probe.sh <rec> timeline` to find when the vendor is open and how many boxes have text but no category.
 3. For each complaint, find the moment (ms = frame name), look with `frame.sh`, and confirm with `probe.sh ... boxes`.
 4. Missing categories: write `<rec>/labels-truth.json` (frames where the cursor is off the boxes, boxes as listed

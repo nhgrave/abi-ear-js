@@ -11,7 +11,7 @@ import workletUrl from './audio-worklet.ts?worker&url'
 import { DIGIT_MODELS_URL, LABEL_MODELS_URLS, loadDigitModels, loadLabelModels } from './label-data'
 import { createIconLookup } from './icons'
 import { audioTimeMs, DISPLAY_MEDIA_OPTIONS, outputTimestamp, streamProblemKeys } from './capture'
-import { LiveEvents, pickupEvent, priceEvent, type LiveEvent } from './live-events'
+import { boxSnapshot, LiveEvents, pickupEvent, priceEvent, type LiveEvent } from './live-events'
 import { audioHealth, cursorHealth, screenHealth, vendorHealth, type Health } from './health'
 import type { AudioIn, AudioOut, VisionIn, VisionOut } from './protocol'
 
@@ -128,6 +128,24 @@ export function createRuntime() {
   let nearMisses: number[] = []
   const events = new LiveEvents()
   const soundName = (id: number) => ds?.sounds.get(id)?.pickup ?? String(id)
+  const itemName = (id: number) => ds?.items.get(id)?.name ?? String(id)
+  /** A sessão do vendedor para o registro (o gravador a recebe no começo: o que a página trazia de antes). */
+  const sessionEvent = (reason: 'start' | 'clear' | 'new'): LiveEvent | null =>
+    controller && {
+      type: 'session',
+      t: performance.timeOrigin + performance.now(),
+      reason,
+      profiles: controller.profiles(),
+      boxes: [...controller.session.boxes.values()].filter((b) => b.hasData).map((b) => boxSnapshot(b, soundName, itemName)),
+    }
+  let sessionsSeen = 0
+  /** A página trocou de sessão sozinha (outro vendedor, estoque muito mudado) ou pelo Limpar. */
+  const noteSession = (reason: 'clear' | 'new') => {
+    if (!controller || controller.sessions === sessionsSeen) return
+    sessionsSeen = controller.sessions
+    const e = sessionEvent(reason)
+    if (e) events.emit(e)
+  }
   const publishState = () => events.state(performance.timeOrigin + performance.now(), state.health, state.problems)
 
   const refresh = () => {
@@ -161,7 +179,7 @@ export function createRuntime() {
   function onPickupOutcome(out: PickupOutcome): void {
     const sound = soundName(out.event.soundId)
     const box = out.kind === 'assigned' ? (controller?.session.boxByUid(out.uid) ?? null) : null
-    events.emit(pickupEvent(out, sound, box, performance.timeOrigin))
+    events.emit(pickupEvent(out, sound, box, performance.timeOrigin, soundName))
     state.lastPickup = {
       sound,
       score: out.event.score,
@@ -281,7 +299,9 @@ export function createRuntime() {
         if (e.data.type !== 'result') return
         errors = 0
         const r = e.data.result
-        for (const priced of controller!.onFrame(r)) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
+        const priced = controller!.onFrame(r)
+        noteSession('new')
+        for (const p of priced) events.emit(priceEvent(p, performance.timeOrigin + r.t))
         for (const out of controller!.confirmLifted(r.t)) onPickupOutcome(out)
         lastFrameMs = r.t
         means.push([r.t, r.mean])
@@ -361,6 +381,7 @@ export function createRuntime() {
   function clear(): void {
     if (state.example) return leaveExample()
     controller?.clear()
+    noteSession('clear')
     state.lastPickup = null
     refresh()
   }
@@ -388,14 +409,21 @@ export function createRuntime() {
     state.health = idleHealth()
     state.lastPickup = null
     controller?.clear()
+    noteSession('clear')
     refresh()
   }
 
   /** O stream compartilhado agora (o gravador do modo local usa o mesmo). */
   const stream = (): MediaStream | null => live?.stream ?? null
 
-  /** Assina o que a análise ao vivo faz (pegadas, saúde, avisos); devolve o cancelamento. */
-  const onEvent = (fn: (e: LiveEvent) => void): (() => void) => events.on(fn)
+  /** Assina o que a análise ao vivo faz (pegadas, saúde, avisos); quem chega recebe a sessão atual. Devolve o
+   * cancelamento. */
+  const onEvent = (fn: (e: LiveEvent) => void): (() => void) => {
+    const off = events.on(fn)
+    const e = sessionEvent('start')
+    if (e) fn(e)
+    return off
+  }
 
   return { state, load, start, stop, setProfile, clear, showExample, leaveExample, dataset: () => ds, stream, onEvent }
 }
