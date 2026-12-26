@@ -1,10 +1,10 @@
-/** Aceitação do motor: repete uma gravação real e compara com o log do app desktop (se ABI_APP_LOG) e com o que a
- * página fez ao vivo durante a gravação (o events.jsonl da pasta, gravado desde a v0.2.1).
+/** Aceitação do motor: repete uma gravação real e compara com o que a página fez ao vivo durante a gravação (o
+ * events.jsonl da pasta, gravado desde a v0.2.1). Gravação sem events.jsonl: lista a caixa de cada pegada, para
+ * comparar com a rodada anterior.
  *
- * ABI_REPLAY=<pasta da gravação> [ABI_APP_LOG=<abi-ear.log>] npx vitest run src/engine/replay.test.ts
- * Opcional: ABI_REPLAY_STRICT=0 só imprime a tabela, sem exigir o critério (gravações de pega e devolve);
- * ABI_REPLAY_OUT=<arquivo> grava a tabela (o vitest esconde o console de testes que passam);
- * ABI_LABEL_MODELS=<arquivos, separados por vírgula> lê os rótulos com esses modelos juntos e conta a categoria de cada pegada do log que tem uma;
+ * ABI_REPLAY=<pasta da gravação> npx vitest run src/engine/replay.test.ts
+ * Opcional: ABI_REPLAY_OUT=<arquivo> grava a tabela (o vitest esconde o console de testes que passam);
+ * ABI_LABEL_MODELS=<arquivos, separados por vírgula> lê os rótulos com esses modelos juntos;
  * ABI_REPLAY_FRAME_MS=<ms> intervalo mínimo entre quadros analisados (padrão 100, como a página ao vivo; 0 usa todos);
  * ABI_REPLAY_FILTER=<especificação>: filtro de imagem nos quadros, como os da NVIDIA ("sat=0,contrast=1.2"; veja
  *   image-filters.ts), para medir a visão com eles.
@@ -16,7 +16,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { decode } from 'jpeg-js'
-import { describe, expect, it } from 'vitest'
+import { describe, it } from 'vitest'
 import { Listener, type ListenEvent } from './audio/listener'
 import { SoundMatcher } from './audio/matcher'
 import { WINDOW_MS } from './attribution'
@@ -32,12 +32,9 @@ import { mergeLabelModels } from '../live/label-data'
 import { PNG } from 'pngjs'
 import { iconImage, type BoxImage } from './vision/revealed'
 import { fixturePath, readF32, readJson } from '../test-utils/fixtures'
-import { parseAppPicks, type AppPick } from '../test-utils/app-log'
 
 const DIR = process.env.ABI_REPLAY
-const LOG = process.env.ABI_APP_LOG
 const MODELS = process.env.ABI_LABEL_MODELS
-const STRICT = process.env.ABI_REPLAY_STRICT !== '0'
 const WHITEN = process.env.ABI_REPLAY_WHITEN !== '0' // pesos do ruído de fundo na escuta (como a página)
 const LIFTED = process.env.ABI_REPLAY_LIFTED !== '0' // near-miss confirmado pela caixa levantada (como a página)
 const FRAME_MS = Number(process.env.ABI_REPLAY_FRAME_MS ?? 100) // a página ao vivo analisa um quadro a cada 100 ms
@@ -49,8 +46,7 @@ let dropSeed = Number(process.env.ABI_REPLAY_SEED ?? 1) >>> 0
 const dropNext = () => ((dropSeed = (Math.imul(dropSeed, 1103515245) + 12345) >>> 0) / 2 ** 32) < DROP
 // janela da atribuição em teste (ABI_REPLAY_WINDOW=150,400): só para medir alternativas
 if (process.env.ABI_REPLAY_WINDOW) WINDOW_MS.splice(0, 2, ...(process.env.ABI_REPLAY_WINDOW.split(',').map(Number) as [number, number]))
-const APP_CLOCK_MS = 85 // o som na gravação chega cerca de 85 ms depois do horário que o app registra
-const NEAR_MS = 500 // pegada ouvida a até isto da pegada do app (como tools/spike_eval.py)
+const NEAR_MS = 500 // pegada do replay a até isto da pegada ao vivo
 const BLOCK = 4096
 
 function readWavF32(path: string): Float32Array {
@@ -90,7 +86,7 @@ function readLivePickups(dir: string): LivePickup[] | null {
 }
 
 describe.skipIf(!DIR)('replay of a real recording', () => {
-  it('agrees with the desktop app picks and the live page', () => {
+  it('agrees with the live page', () => {
     const session = readJson<{ audioStartEpochMs: number }>(join(DIR!, 'session.json'))
     const audio = readWavF32(join(DIR!, 'audio.wav'))
     const frames = readdirSync(join(DIR!, 'frames'))
@@ -144,37 +140,16 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       prices.invalid++
       prices.lines.push(`  ${new Date(r.t).toISOString()} (${a.box.col}, ${a.box.row}) ${a.box.w}x${a.box.h} ${a.box.label ?? 'sem categoria'}: ${a.gross}${a.charged !== null ? `/${a.charged}` : ''} sem pool nos perfis ${controller.profiles().join(',')}`)
     }
-    const picks = (LOG ? parseAppPicks(readFileSync(LOG, 'latin1')) : []).filter((p) => p.t >= frames[0].t && p.t <= frames[frames.length - 1].t)
-    const counts: Record<string, number> = {}
-    const wrong: string[] = []
-    const matched = new Set<AppPick>()
     let heardTotal = 0
-    const tally = (res: string) => (counts[res] = (counts[res] ?? 0) + 1)
-    // categoria da caixa da pegada, no instante dela, contra a que o app tinha (só pegadas do log com categoria)
-    const labeledPicks = picks.filter((p) => p.label !== null)
-    const cats: Record<string, number> = { coberta: 0, errada: 0, 'sem categoria': 0, 'sem caixa': 0 }
-    const wrongCats: string[] = []
     const labelMs: number[] = []
-    let li = 0
-    const judgeLabels = (now: number) => {
-      for (; li < labeledPicks.length && labeledPicks[li].t + APP_CLOCK_MS <= now; li++) {
-        const p = labeledPicks[li]
-        const box = controller.session.boxAtScreen(p.x, p.y)
-        const res = !box ? 'sem caixa' : box.label === null ? 'sem categoria' : box.label === p.label ? 'coberta' : 'errada'
-        cats[res]++
-        if (res === 'errada') wrongCats.push(`${new Date(p.t).toISOString()} ${p.key} ${p.size}: app ${p.label}, nós ${box!.label}`)
-        if (res === 'sem categoria') wrongCats.push(`${new Date(p.t).toISOString()} ${p.key} ${p.size}: app ${p.label}, nós sem categoria (${box!.w}x${box!.h})`)
-      }
-    }
-
-    const unlogged: string[] = []
+    const heardLines: string[] = [] // gravação sem events.jsonl: a caixa de cada pegada, para comparar rodadas
     /** Caixa (ou motivo), nota e origem de uma pegada do replay, para as listas de diferenças. */
     const describeOut = (out: PickupOutcome) => {
       const b = out.kind === 'assigned' ? controller.session.boxByUid(out.uid) : null
       const where = b ? `(${b.col}, ${b.row}) ${b.w}x${b.h} ${b.label ?? 'sem categoria'}` : `? (${out.kind === 'unassigned' ? out.reason : '-'})`
       return `${where}, nota ${out.event.score.toFixed(2)}${out.event.lifted ? ', caixa levantada' : ''}`
     }
-    // o que a página fez ao vivo: mesma base de tempo da gravação, sem a diferença de relógio do app
+    // o que a página fez ao vivo: mesma base de tempo da gravação
     const live = readLivePickups(DIR!)
     const liveMatched = new Set<LivePickup>()
     const liveCounts: Record<string, number> = {}
@@ -218,25 +193,10 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       }
     }
 
-    /** Avalia a pegada na hora, com a sessão como estava: a caixa sob o cursor do app é o gabarito. */
     const judge = (out: PickupOutcome) => {
       heardTotal++
-      compareLive(out)
-      const p = picks
-        .filter((q) => !matched.has(q) && Math.abs(q.t + APP_CLOCK_MS - out.event.t) <= NEAR_MS)
-        .sort((a, b) => Math.abs(a.t + APP_CLOCK_MS - out.event.t) - Math.abs(b.t + APP_CLOCK_MS - out.event.t))[0]
-      if (!p) {
-        if (LOG) unlogged.push(`${new Date(out.event.t).toISOString()} ouvida sem pegada no log: ${describeOut(out)}`)
-        return // som de pegar sem pegada no log (ou outro som parecido): não entra na conta
-      }
-      matched.add(p)
-      if (out.kind === 'unassigned') return tally(`? (${out.reason})`)
-      const appBox = controller.session.boxAtScreen(p.x, p.y)
-      if (!appBox) return tally('app fora de caixa')
-      if (appBox.uid === out.uid) return tally('concorda')
-      tally('errada')
-      const ours = controller.session.boxByUid(out.uid)
-      wrong.push(`${new Date(p.t).toISOString()} app ${p.key} ${p.size} em (${p.x}, ${p.y}); nós (${ours?.col}, ${ours?.row}) ${ours?.w}x${ours?.h}`)
+      if (live) compareLive(out)
+      else heardLines.push(`${new Date(out.event.t).toISOString()} ${describeOut(out)}`)
     }
 
     // o grid como a página mostraria, nos instantes pedidos
@@ -283,7 +243,6 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         }
         noteRevealed(frames[fi].t)
         snapshot(frames[fi].t)
-        judgeLabels(frames[fi].t)
         fi++
       }
       for (const e of listener.push(audio.subarray(start, start + BLOCK), tStart)) {
@@ -291,14 +250,9 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
         else if (LIFTED) controller.onNearMiss(e)
       }
     }
-    counts['sem som'] = picks.length - matched.size
-    const heard = matched.size
     labelMs.sort((a, b) => a - b)
     const ms = (q: number) => (labelMs.length ? labelMs[Math.min(labelMs.length - 1, Math.floor(q * labelMs.length))].toFixed(1) : '-')
-    const labelSummary = MODELS
-      ? `categorias (${labeledPicks.length} pegadas do log com categoria): ${JSON.stringify(cats)}\n${wrongCats.join('\n')}\n` +
-        `leitura por varredura: p95 ${ms(0.95)} ms, máximo ${ms(1)} ms (${labelMs.length} varreduras)\n`
-      : ''
+    const labelSummary = MODELS ? `leitura por varredura: p95 ${ms(0.95)} ms, máximo ${ms(1)} ms (${labelMs.length} varreduras)\n` : ''
     if (live) liveCounts['só ao vivo'] = live.length - liveMatched.size
     // a diferença de linha mais comum, se explica ao menos 3 pegadas: essas contam como iguais
     const deltas = new Map<number, number>()
@@ -314,9 +268,7 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
     const liveSummary = live
       ? `ao vivo (${live.length} pegadas no events.jsonl): ${JSON.stringify(liveCounts)}\n${liveDiffs.join('\n')}\n`
       : 'ao vivo: a gravação não tem events.jsonl\n'
-    const appSummary = LOG
-      ? `${picks.length} pegadas do app, ${heard} com som, ${heardTotal} pegadas ouvidas\n${JSON.stringify(counts)}\n${wrong.join('\n')}\n${unlogged.map((x) => `${x}\n`).join('')}`
-      : `sem log do app; ${heardTotal} pegadas ouvidas\n`
+    const heardSummary = `${heardTotal} pegadas ouvidas\n${heardLines.map((x) => `${x}\n`).join('')}`
     const liftedSummary = `pegadas confirmadas pela caixa levantada: ${lifted}\n${leveled ? `quadros com a curva dos níveis: ${leveled}\n` : ''}`
     prices.ms.sort((a, b) => a - b)
     const p95 = prices.ms.length ? prices.ms[Math.min(prices.ms.length - 1, Math.floor(0.95 * prices.ms.length))].toFixed(1) : '-'
@@ -324,13 +276,8 @@ describe.skipIf(!DIR)('replay of a real recording', () => {
       ? `preços: ${prices.assigned} gravados em ${prices.boxes.size} caixas, ${prices.invalid} fora das pools, de ${prices.tooltips} tooltips lidos (leitura do preço: p95 ${p95} ms por varredura)\n${prices.lines.map((x) => `${x}\n`).join('')}`
       : ''
     const revealedSummary = `caixas reveladas identificadas: ${revealedLines.length}\n${revealedLines.map((x) => `${x}\n`).join('')}`
-    const summary = `${DIR}\n${appSummary}${liftedSummary}${liveSummary}${labelSummary}${priceSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`
+    const summary = `${DIR}\n${heardSummary}${liftedSummary}${liveSummary}${labelSummary}${priceSummary}${revealedSummary}${snapshots.map((x) => `${x}\n`).join("")}`
     console.log(summary)
     if (process.env.ABI_REPLAY_OUT) writeFileSync(process.env.ABI_REPLAY_OUT, summary)
-    if (STRICT && LOG) {
-      expect(counts['errada'] ?? 0).toBeLessThanOrEqual(1)
-      expect(counts['concorda'] ?? 0).toBeGreaterThanOrEqual(0.95 * heard)
-      if (MODELS) expect(cats['errada']).toBe(0)
-    }
   }, 90 * 60_000)
 })

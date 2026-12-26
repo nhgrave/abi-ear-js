@@ -91,13 +91,12 @@ gravação vira uma subpasta `AAAA-MM-DD-HHMMSS` com `session.json`, `audio.wav`
 a análise ao vivo fez: pegadas, indicadores e avisos, mais os erros do console). O histórico lista as gravações da
 pasta, com os quadros salvos por segundo, e copia o nome de cada uma. As gravações ficam só no PC.
 
-O app desktop (abi-ear) não recebe mais manutenção: só esta versão web segue. Os testes de paridade usam o gabarito
-exportado dele uma vez (`abi-ear/tools/export_golden.py`) para `tests/fixtures/`, que fica fora do git. Sem ele, esses testes são pulados. O replay de uma gravação real é o teste
-de aceitação do motor. Ele compara com o `events.jsonl` da gravação, quando ela tem um, e com o log do app desktop
-só se `ABI_APP_LOG` for passado (o critério estrito vale só com o log do app):
+Parte dos testes usa os arquivos de `tests/fixtures/`, que ficam fora do git; sem eles, esses testes são pulados. O
+replay de uma gravação real é o teste de aceitação do motor. Ele compara com o que a página fez ao vivo (o
+`events.jsonl` da gravação); numa gravação sem ele, lista a caixa de cada pegada, para comparar com a rodada anterior:
 
 ```bash
-ABI_REPLAY=<pasta da gravação> [ABI_APP_LOG=<abi-ear.log>] ABI_LABEL_MODELS=public/data/labels/en.json,public/data/labels/pt.json \
+ABI_REPLAY=<pasta da gravação> ABI_LABEL_MODELS=public/data/labels/en.json,public/data/labels/pt.json \
   ABI_REPLAY_OUT=replay.txt npx vitest run src/engine/replay.test.ts
 ```
 
@@ -106,8 +105,8 @@ pegadas pela caixa levantada (para comparar uma rodada sem elas).
 
 Os modelos de rótulo saem das gravações, um arquivo por idioma do jogo (`public/data/labels/en.json` e `pt.json`),
 e a página lê com os dois juntos. A categoria certa de cada amostra vem do `labels-truth.json` da pasta da gravação:
-caixas de alguns quadros conferidas a olho, com o nome da categoria em inglês. As gravações até 03/11 usam a categoria
-que o log do app desktop registrou em cada pegada (`ABI_APP_LOG`):
+caixas de alguns quadros conferidas a olho, com o nome da categoria em inglês. As 5 gravações em inglês de 02–03/11
+usam o gabarito antigo delas (`ABI_APP_LOG`):
 
 ```bash
 ABI_LABEL_BUILD=<pastas de gravação, separadas por vírgula> [ABI_APP_LOG=<abi-ear.log>] \

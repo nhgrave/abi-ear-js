@@ -32,7 +32,8 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | Vision under 30 filters on the labels-truth frames, with non-vendor negatives | `ABI_PROBE_RECS=$REC_ROOT ABI_PROBE_OUT=<file> [ABI_PROBE_LEVELS=1] [ABI_PROBE_NEG=0] npx vitest run src/engine/filters.probe.test.ts` (slow with negatives: background) |
 | Round without noise weights / without lifted-box confirmation | `ABI_REPLAY_WHITEN=0` / `ABI_REPLAY_LIFTED=0 bash scripts/replay.sh ...` |
 
-Groups: `en` = the 5 English recordings with the desktop app log (the attribution and category reference);
+Groups: `en` = the 5 English recordings of 02–03/11 (4 from the prototype recorder, without events.jsonl: the round
+lists the box of each pickup and compares it with the previous round);
 `pt` = recordings whose `labels-truth.json` says `"language": "pt"`; `all` = both. Known recordings: `recordings.md`.
 
 ## Analyzing a new recording
@@ -85,8 +86,8 @@ Without a filter the curve stays off: a round must stay identical to the previou
 vendor without a filter. Before 24/12, `bright=40` gave 0 pickups assigned and 0 prices (the friend's empty list).
 
 ## Reading the results
-- `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a
-  difference looks wrong, look at the frame before calling it a regression (it merged boxes under tooltips).
+- `pegadas (sem events.jsonl)`: recordings without a live log; the box (or reason) of each pickup, and how many
+  changed since the previous round. Look at the frames of the changed ones before calling them a regression.
 - `contra o ao vivo`: replay vs what the live page did. Box rows can differ by a constant (the session anchors rows
   at the first scan): since 24/12 the most common row difference, when it explains 3 or more pickups on the same box
   (column, size, category), counts as `igual` and is shown as `igual com a linha ±N`. Rounds before that count them
@@ -94,8 +95,7 @@ vendor without a filter. Before 24/12, `bright=40` gave 0 pickups assigned and 0
 - `? (moving)`, `? (no-box)`, `? (no-cursor)`: pickup left unassigned on purpose; check the frames before the sound.
 - `? (wrong-size)`: the sound heard is made by no item of the size of the box under the cursor (any map), so the
   pickup does not go to the box (26/12). Ambient noise, the player's own item, a pickup of another box. Each box has one
-  sound, the valid one heard most often (`TrackedBox.hits`). The desktop app attributes these to a box: `concorda` drops
-  by them against the app (r15: 9 on the 2/11–3/11 recordings), which is expected.
+  sound, the valid one heard most often (`TrackedBox.hits`).
 - `? (no-frame)`: the recording has no frame in the window before the sound (`gaps.sh`); it cannot be judged.
 - `moving` on one side and a box on the other is usually frame timing (live and replay analyze different frames).
 - `caixas reveladas identificadas`: boxes the game revealed (rarity background, item picture) matched to an item

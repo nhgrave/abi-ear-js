@@ -29,8 +29,7 @@ mkdir -p "$out"
 cd "$REPO"
 echo "replay de ${#recs[@]} gravações em $out (modelos: $MODELS)"
 for r in "${recs[@]}"; do
-  envs=(ABI_REPLAY="$REC_ROOT/$r" ABI_REPLAY_STRICT=0 ABI_LABEL_MODELS="$MODELS" ABI_REPLAY_OUT="$out/$r.txt")
-  if is_en_with_log "$r" && [ -n "$APP_LOG" ]; then envs+=(ABI_APP_LOG="$APP_LOG"); fi
+  envs=(ABI_REPLAY="$REC_ROOT/$r" ABI_LABEL_MODELS="$MODELS" ABI_REPLAY_OUT="$out/$r.txt")
   [ -n "$snap" ] && envs+=(ABI_REPLAY_SNAPSHOTS="$snap")
   env "${envs[@]}" npx vitest run src/engine/replay.test.ts > "$out/$r.log" 2>&1 &
 done

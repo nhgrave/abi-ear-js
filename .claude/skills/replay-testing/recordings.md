@@ -4,11 +4,11 @@ Folder: `$ABI_RECORDINGS` or `/mnt/c/Users/<usuário>/abi-ear-spike/2026-11-02-1
 
 | Recording | Map / game language | Reference | Notes |
 |---|---|---|---|
-| 2026-11-02-145712 | en | desktop app log | prototype recorder (no events.jsonl); audio clock ~550 ms off |
-| 2026-11-02-155614 | en | desktop app log | prototype; few pickups |
-| 2026-11-02-160053 | en | desktop app log | normal visit; one "errada" is the app's mistake (merged 3x2 under a tooltip at 19:01:46) |
-| 2026-11-02-185459 | en | desktop app log | fast pick-and-return: 6 wrong boxes left (backlog) |
-| 2026-11-03-220143 | en | desktop app log + events.jsonl | new recorder; reliable clock; purchase among same-size boxes |
+| 2026-11-02-145712 | en | previous round | prototype recorder (no events.jsonl); audio clock ~550 ms off |
+| 2026-11-02-155614 | en | previous round | prototype; few pickups |
+| 2026-11-02-160053 | en | previous round | prototype; normal visit |
+| 2026-11-02-185459 | en | previous round | prototype; fast pick-and-return |
+| 2026-11-03-220143 | en | events.jsonl | new recorder; reliable clock; purchase among same-size boxes |
 | 2026-11-03-200938 | en | events.jsonl | held out from the label models (check reads here) |
 | 2026-11-07-114326 | Valley, pt | labels-truth.json (3 frames) | first Portuguese visit; price in the tooltip |
 | 2026-11-07-160851 | Valley, pt | labels-truth.json (1 frame) | Tools and Energy Items 1-wide; phantom box from the character behind the panel; buy and sell; revealed boxes (3 Portable Jack, Space Boy Comic) at 19:11:00 and 19:12:30 |

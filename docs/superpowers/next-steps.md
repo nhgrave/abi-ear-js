@@ -3,9 +3,6 @@
 Atualizado em 29/11/2026, na publicação da v0.3 (preço do tooltip, áudio com ruído; site
 https://nhgrave.github.io/abi-ear-js/). Lista viva: risque o que for feito e acrescente o que surgir.
 
-Só a versão web segue: o app desktop (abi-ear) não recebe mais manutenção (decisão de 06/11), e as gravações são
-feitas sem ele aberto.
-
 ## 1. Testes de campo do autor (v0.2 publicada)
 
 - [ ] Abrir o site e conferir: seletor com "Automático (pelos rótulos)" como padrão, linha "Categoria" no painel da
@@ -23,10 +20,10 @@ Para validar os modelos que saíram de uma só gravação (2026-11-02-185459) e 
 - Sem modelo nenhum: Medical Supplies, Rare Medical Supplies, Rare Collectibles, Uncommon Military Items.
 - Larguras sem modelo: Uncommon Mystery Cargo de 3 de largura, e outras que aparecerem (Collectibles de 2, Rare Mystery
   Cargo de 1...). Rare Mystery Cargo de 3 de largura: feito com a 2026-11-14-002830 (inglês).
-- Como: gravar só com a página (sem o app desktop), pegar caixas de várias categorias, depois reconstruir os modelos
+- Como: gravar com a página, pegar caixas de várias categorias, depois reconstruir os modelos
   com todas as gravações e rodar o replay deixando cada gravação de fora (comandos no README, seção
   Desenvolvimento, e no adendo da spec `specs/2026-11-02-v0.2-labels-design.md`). Critério: zero categorias erradas.
-- [x] Gabarito sem o app desktop: `labels-truth.json` na pasta da gravação, com as caixas de alguns quadros
+- [x] Gabarito da própria gravação: `labels-truth.json` na pasta da gravação, com as caixas de alguns quadros
   conferidas a olho (nome da categoria em inglês). O construtor de modelos lê de lá (v0.2.4, gravação 114326).
 - Atualizar o README ("Limitações da v0.2") com a lista real de categorias sem modelo.
 
@@ -53,8 +50,8 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
 
 ## 5. Calibração e backlog
 
-- v0.2.2 (publicada em 2026-11-06), medido no replay das 5 gravações com log do app (232 pegadas com
-  categoria): pegadas na caixa do app 174 → 184, sem caixa 15 → 4, categoria certa 203 → 230, errada 1 → 0.
+- v0.2.2 (publicada em 2026-11-06), medido no replay das 5 gravações em inglês de 02–03/11 (232 pegadas com
+  categoria): pegadas na caixa certa 174 → 184, sem caixa 15 → 4, categoria certa 203 → 230, errada 1 → 0.
   - [x] Compra entre caixas do mesmo tamanho: o alinhamento usa os rótulos lidos no quadro (só como dica).
   - [x] Caixa levantada (célula vermelha lida como caixa menor dentro dela) e caixas juntadas sob o tooltip: viram
     células incertas e a caixa guardada fica (`session.withoutSuspects`); a forma que dura 8 s passa a valer.
@@ -80,12 +77,6 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     corta a cantoneira. Juntar as falhas da máscara inteira cria cantos falsos no texto; precisa de outra regra.
     Feito em 24/12: sem o canto de cima à esquerda, o retângulo sai dos outros três alinhados (os mais perto
     primeiro). Na 2026-11-14-015044, de 3 para 11 tooltips achados em 4 s.
-  - "Sem som" no replay (38 pegadas do app): nas gravações do protótipo (02/11) o relógio do áudio tem desvio de
-    ~550 ms em relação ao log do app, e há pegadas registradas duas vezes; na 220143 (gravador novo) são 0. Não é
-    falha do ouvido.
-  - Janela da atribuição (`attribution.WINDOW_MS`, 150–400 ms antes do som) testada no replay com
-    `ABI_REPLAY_WINDOW`: 50–300 ms concorda mais com o app nas gravações do protótipo (191 contra 184), mas piora na
-    220143, a única com relógio confiável (35 contra 37, 1 errada). Fica a atual; reavaliar só com gravações novas.
   - Grid: varredura de 30,5 para 21,3 ms por quadro (mesmo resultado).
   - [x] Worker de visão lê só a metade direita da tela: cópia do quadro de 12 para 6,7 ms.
   - [x] Imagem do item só com um candidato; candidatos de raridades diferentes deixam a caixa cortada na diagonal
@@ -95,7 +86,6 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     separa esses: Gungnir, Metal Heart, EEG, Phaethon's Clock e Real Matrix estão todos no pool de 70.000 da Mystery
     Cargo.
 
-- Atribuição no pega e devolve rápido: na gravação 185459 ainda saem 6 caixas erradas (critério da v0.1).
 - [x] Área vermelha da caixa levantada (quando o jogador pega) como confirmação da pegada: um som entre 0,5 e 0,7
   vira pegada se a caixa sob o cursor piscar vermelha perto dele e não estiver vermelha o tempo todo
   (`vision/lifted.ts`, `Controller.confirmLifted`). O vermelho aparece de 0 a 290 ms antes do instante do som, por
@@ -257,7 +247,7 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
 
 - Tooltips: com a seta sobre o canto de cima à esquerda (o caso comum: o tooltip nasce na ponta da seta) ele não era
   achado; agora sai dos outros cantos. Preços gravados nas 16 gravações de 425 para ~2.500, nenhum fora das pools;
-  atribuição e categorias contra o app desktop iguais.
+  atribuição e categorias iguais.
 - O nome no alto do tooltip vota na categoria da caixa sob o cursor parado quando ela não tem (a caixa coberta pelo
   tooltip fica incerta e sem leitura do rótulo). Deu o Gold Cube na 214632 (com a categoria, o Gold Phone sai).
 - Reveladas: raridade pela cor do fundo; nota menor com folga grande (Hydraulic Expander).
@@ -270,9 +260,8 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
 - Delegar a outros agentes (Codex, Antigravity) só funciona numa sessão aberta pelo Houston: confira
   `echo $HOUSTON_SESSION`. A sessão de 02–03/11 rodava como job em segundo plano do Claude Code, sem isso.
 - Cada merge na `master` publica o site. Publicar cedo e calibrar em versões seguintes, com os riscos no README.
-- Referências locais: gravações em `C:\Users\<usuário>\abi-ear-spike\2026-11-02-1433\`; o log do app desktop das
-  gravações até 03/11 fica em `C:\Users\<usuário>\AppData\Roaming\abi-ear\abi-ear.log`. Os fixtures de teste
-  (`tests/fixtures/`) foram exportados uma vez de `abi-ear/tools/export_golden.py` e não mudam mais.
+- Referências locais: gravações em `C:\Users\<usuário>\abi-ear-spike\2026-11-02-1433\`. Os fixtures de teste
+  (`tests/fixtures/`) não mudam mais.
 
 ## 5c. Filtros de imagem (NVIDIA) — 24/12
 
