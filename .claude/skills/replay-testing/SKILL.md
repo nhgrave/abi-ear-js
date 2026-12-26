@@ -92,6 +92,10 @@ vendor without a filter. Before 24/12, `bright=40` gave 0 pickups assigned and 0
   (column, size, category), counts as `igual` and is shown as `igual com a linha ±N`. Rounds before that count them
   as `diferente`.
 - `? (moving)`, `? (no-box)`, `? (no-cursor)`: pickup left unassigned on purpose; check the frames before the sound.
+- `? (wrong-size)`: the sound heard is made by no item of the size of the box under the cursor (any map), so the
+  pickup does not go to the box (26/12). Ambient noise, the player's own item, a pickup of another box. Each box has one
+  sound, the valid one heard most often (`TrackedBox.hits`). The desktop app attributes these to a box: `concorda` drops
+  by them against the app (r15: 9 on the 2/11–3/11 recordings), which is expected.
 - `? (no-frame)`: the recording has no frame in the window before the sound (`gaps.sh`); it cannot be judged.
 - `moving` on one side and a box on the other is usually frame timing (live and replay analyze different frames).
 - `caixas reveladas identificadas`: boxes the game revealed (rarity background, item picture) matched to an item
