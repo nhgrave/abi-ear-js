@@ -96,13 +96,21 @@ export class TrackedBox {
     }
   }
 
-  /** Média dos scores de cada som entre as vezes em que a caixa foi pega. */
+  /** O som da caixa: cada item tem um só som de pegada, então a caixa também. É o som ouvido mais vezes nela (empate:
+   * o de maior score médio), com a média dos scores; os outros ficam guardados (ruído do ambiente, uma pegada de
+   * outra caixa) e só valem se passarem a ser ouvidos mais vezes (gravação 2026-12-26-002258). */
   hits(): SoundHit[] {
-    const avg: SoundHit[] = []
+    let best: SoundHit | null = null
+    let bestN = 0
     for (const [soundId, v] of this.soundScores) {
-      if (v.length > 0) avg.push({ soundId, score: v.reduce((a, b) => a + b, 0) / v.length })
+      if (v.length === 0) continue
+      const score = v.reduce((a, b) => a + b, 0) / v.length
+      if (v.length > bestN || (v.length === bestN && score > best!.score)) {
+        best = { soundId, score }
+        bestN = v.length
+      }
     }
-    return avg.sort((a, b) => b.score - a.score)
+    return best ? [best] : []
   }
 
   takeDataFrom(other: TrackedBox): void {

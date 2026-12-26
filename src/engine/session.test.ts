@@ -146,13 +146,27 @@ it('expiry', () => {
   expect(s.isExpired(10100)).toBe(true)
 })
 
-it('tracked box hits average', () => {
+it('tracked box has one sound: the one heard most often, its scores averaged', () => {
   const b = new TrackedBox(0, 0, 1, 1)
   b.addHits([hit(1, 0.8), hit(2, 0.7)])
   b.addHits([hit(1, 0.9)])
   b.addHits([])
   expect(b.picks).toBe(3)
-  expect(b.hits().map((h) => [h.soundId, Math.round(h.score * 100) / 100])).toEqual([[1, 0.85], [2, 0.7]])
+  expect(b.hits().map((h) => [h.soundId, Math.round(h.score * 100) / 100])).toEqual([[1, 0.85]])
+})
+
+it('a sound heard once does not join the one heard nine times (recording 2026-12-26-002258, the metal bottle)', () => {
+  const b = new TrackedBox(6, 1, 1, 2)
+  b.addHits([hit(2, 0.95)]) // ruído de antes, mais parecido que o som do item
+  for (let i = 0; i < 9; i++) b.addHits([hit(1, 0.87)])
+  expect(b.hits()).toEqual([{ soundId: 1, score: 0.87 }])
+})
+
+it('two sounds heard as often: the better score is the sound of the box', () => {
+  const b = new TrackedBox(0, 0, 1, 1)
+  b.addHits([hit(1, 0.8)])
+  b.addHits([hit(2, 0.9)])
+  expect(b.hits()).toEqual([{ soundId: 2, score: 0.9 }])
 })
 
 it('new twin does not steal result of box still in place', () => {

@@ -35,7 +35,7 @@ type Pickup = Extract<ListenEvent, { kind: 'pickup' }>
 type NearMiss = Extract<ListenEvent, { kind: 'near-miss' }>
 export type PickupOutcome =
   | { kind: 'assigned'; uid: number; event: Pickup }
-  | { kind: 'unassigned'; reason: Extract<Attribution, { kind: 'none' }>['reason'] | 'no-vendor'; event: Pickup }
+  | { kind: 'unassigned'; reason: Extract<Attribution, { kind: 'none' }>['reason'] | 'no-vendor' | 'wrong-size'; event: Pickup }
 
 const NO_LABELS: ReadonlyMap<string, string | null> = new Map()
 
@@ -318,7 +318,13 @@ export class Controller {
     const a = attribute(this.history, e.t, (x, y) => this.session.boxAtScreen(x, y))
     if (a.kind === 'none') return { kind: 'unassigned', reason: a.reason, event: e }
     const box = this.session.boxByUid(a.uid)!
-    box.addHits(e.hits)
+    // o formato da caixa nunca muda: som que nenhum item daquele tamanho faz não é dela (ruído do ambiente com o
+    // cursor parado nela; um coração mutante numa caixa 2x2). Caixa cortada pela borda: tamanho incerto, vale tudo.
+    const size = box.size
+    const fitting = size ? this.ds.soundsOfSize(size[0], size[1]) : null
+    const hits = fitting ? e.hits.filter((h) => fitting.has(h.soundId)) : e.hits
+    if (hits.length === 0) return { kind: 'unassigned', reason: 'wrong-size', event: e }
+    box.addHits(hits)
     this.rerank(box)
     return { kind: 'assigned', uid: box.uid, event: e }
   }

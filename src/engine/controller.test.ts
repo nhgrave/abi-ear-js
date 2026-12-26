@@ -39,6 +39,23 @@ describe.skipIf(!hasFixtures('merchant.json'))('controller', () => {
     expect(box.hits()).toEqual([{ soundId: 31, score: 0.95 }])
   })
 
+  it('a sound no item of the box size makes is not the box sound (ambient noise, the 2x2 Mutant Heart)', () => {
+    // som 6 (Med_Metal_Crisp) só existe em itens 2x3 e 3x2; a caixa (7,1) é 1x2
+    const out = pickAt(99_000, ON_7_1, [{ soundId: 6, score: 0.95 }])
+    const box = c.session.boxAtScreen(...ON_7_1)!
+    expect(out).toMatchObject({ kind: 'unassigned', reason: 'wrong-size' })
+    expect(box.picks).toBe(0)
+    expect(box.ranking).toBeNull()
+  })
+
+  it('of the sounds tied in a pickup, only those of the box size count', () => {
+    pickAt(99_000, ON_7_1, [{ soundId: 6, score: 0.95 }, { soundId: 31, score: 0.93 }])
+    const box = c.session.boxAtScreen(...ON_7_1)!
+    expect(box.picks).toBe(1)
+    expect(box.hits()).toEqual([{ soundId: 31, score: 0.93 }])
+    expect(box.ranking!.candidates.every((x) => x.item.soundId === 31)).toBe(true)
+  })
+
   it('click outside boxes is ignored', () => {
     expect(pickAt(99_000, [5 * 64 + 5, 5 * 64 + 5])).toMatchObject({ kind: 'unassigned', reason: 'no-box' })
   })
@@ -179,7 +196,7 @@ describe.skipIf(!hasFixtures('merchant.json'))('controller', () => {
       c.onFrame(frame(1_000, before, null, readsBefore))
       c.onFrame(frame(1_350, before, null, readsBefore))
       for (const dt of [380, 280, 180]) c.onFrame(frame(3_000 - dt, dt === 380 ? before : undefined, [4 * 64 + 10, 10]))
-      expect(c.onPickup({ kind: 'pickup', t: 3_000, soundId: 31, score: 0.95, hits: [{ soundId: 31, score: 0.95 }] }).kind).toBe('assigned')
+      expect(c.onPickup({ kind: 'pickup', t: 3_000, soundId: 12, score: 0.95, hits: [{ soundId: 12, score: 0.95 }] }).kind).toBe('assigned')
       const readsAfter = cats.filter((l) => l !== 'Collectibles').map((l, col) => read(ones[col], l))
       c.onFrame(frame(5_000, after, null, readsAfter))
       c.onFrame(frame(5_350, after, null, readsAfter))
