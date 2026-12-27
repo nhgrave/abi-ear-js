@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { FramePipeline, labelsNeeded, LABELS_FOR_VENDOR, SCAN_INTERVAL_MS, scanVendor, vendorByLabels } from './pipeline'
 import { hasFixtures, readGray, fixturePath, readJson } from '../test-utils/fixtures'
@@ -30,6 +31,28 @@ describe.skipIf(!hasFixtures('frames', 'live_vendor_backpack.json'))('pipeline',
     expect(results.map((r) => r.scan !== undefined)).toEqual([true, false, false, false, true, false])
     expect(SCAN_INTERVAL_MS).toBe(350)
     expect(results.every((r) => r.mean > 0 && 'cursor' in r)).toBe(true)
+  })
+
+  it('finds the vendor on the first scan under a strong filter that lifts the darks (NVIDIA Vibrance, 2026-12-26-222412)', () => {
+    // níveis medidos na gravação: preto 61, fundo 147, borda 218, texto 254 (sem filtro: 0, 16, 66, 191). O fundo claro
+    // juntava o grid numa caixa só, a aba não era reconhecida e a curva só viria do vendedor já achado
+    const src = readGray('live_vendor_backpack')
+    const knots: [number, number][] = [[0, 61], [16, 147], [66, 218], [191, 254], [255, 255]]
+    const lift = (v: number) => {
+      let i = 1
+      while (v > knots[i][0]) i++
+      const [a0, b0] = knots[i - 1]
+      const [a1, b1] = knots[i]
+      return Math.round(b0 + ((v - a0) * (b1 - b0)) / (a1 - a0))
+    }
+    const gray = { w: src.w, h: src.h, data: src.data.map(lift) }
+    const rgba = { w: gray.w, h: gray.h, data: new Uint8ClampedArray(gray.w * gray.h * 4) }
+    for (let i = 0; i < gray.data.length; i++) rgba.data.set([gray.data[i], gray.data[i], gray.data[i], 255], i * 4)
+    const models = JSON.parse(readFileSync('public/data/labels/en.json', 'utf8')) as LabelModels
+    const r = new FramePipeline(models).process(gray, 0, null, rgba)
+    expect(r.tab).toBe('purchase')
+    expect(r.leveled).toBe(true)
+    expect(r.scan!.boxes.length).toBeGreaterThan(10)
   })
 
   it('labels_come_with_the_scan', () => {

@@ -9,7 +9,7 @@ import { joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, typ
 import { readPrice, type DigitModels, type Rect } from './vision/price-reader'
 import { redCells } from './vision/lifted'
 import { arrowArea, readTitle, titleSignature } from './vision/tooltip-title'
-import { applyLut, LevelsTracker, measureLevels } from './vision/levels'
+import { applyLut, isReference, levelsLut, LevelsTracker, measureLevels } from './vision/levels'
 
 export const SCAN_INTERVAL_MS = 350 // o mesmo intervalo de varredura do app desktop
 
@@ -111,11 +111,31 @@ export class FramePipeline {
     private digits: DigitModels | null = null,
   ) {}
 
+  /** Filtro forte antes de haver curva (gravação 2026-12-26-222412, Vibrance da NVIDIA: fundo da caixa 147, borda 218):
+   * o fundo claro junta o grid numa caixa só, as categorias não são lidas e a curva, que só vem do vendedor achado,
+   * nunca vinha (o vendedor só foi achado 15 s depois, num quadro de sorte). Com os níveis do grid fora da referência,
+   * varre de novo o quadro com a curva medida nele; fica com ela se as categorias lidas disserem que é o vendedor.
+   * O quadro `gray` passa a ser o corrigido; `raw`, o original (para as medidas dos níveis). */
+  private levelFirst(gray: Gray, found: GridScan, labels: LabelReading[], hint: GridGeometry | null) {
+    const levels = measureLevels(gray, found.geometry)
+    if (!levels || isReference(levels)) return null
+    const fixed: Gray = { w: gray.w, h: gray.h, data: gray.data.slice() }
+    applyLut(fixed, levelsLut(levels), Math.floor(gray.w / 2))
+    const scan = scanVendor(fixed, hint)
+    if (!scan) return null
+    const read = readLabels(fixed, scan.geometry, scan.boxes, this.models!)
+    const n = (xs: LabelReading[]) => xs.filter((x) => x.label !== null).length
+    if (!vendorByLabels(read, scan.geometry) || n(read) <= n(labels)) return null
+    const raw: Gray = { w: gray.w, h: gray.h, data: gray.data.slice() }
+    gray.data.set(fixed.data)
+    return { raw, scan, labels: read }
+  }
+
   /** `rgba`: o mesmo quadro em cores, para conferir a aba do vendedor (sem ele, todo grid vale, como antes).
    * Com um filtro de imagem medido, `gray` é corrigido no lugar (metade direita) pela curva dos níveis. */
   process(gray: Gray, t: number, hint: GridGeometry | null, rgba?: Rgba): FrameResult {
     // com a curva: os níveis são medidos na imagem original (uma cópia), a visão usa a corrigida
-    const leveled = this.levels.lut !== null
+    let leveled = this.levels.lut !== null
     let raw = gray
     if (this.levels.lut) {
       if (this.raw?.data.length !== gray.data.length) this.raw = { w: gray.w, h: gray.h, data: new Uint8Array(gray.data.length) }
@@ -138,6 +158,16 @@ export class FramePipeline {
         const t0 = performance.now()
         labels = readLabels(gray, found.geometry, found.boxes, this.models)
         if (tab === null && vendorByLabels(labels, found.geometry)) tab = 'purchase'
+        if (rgba && !leveled && (tab === null || tab === 'purchase') && !vendorByLabels(labels, found.geometry)) {
+          const boot = this.levelFirst(gray, found, labels, hint)
+          if (boot) {
+            raw = boot.raw
+            found = boot.scan
+            labels = boot.labels
+            tab = 'purchase'
+            leveled = true
+          }
+        }
         if (rgba && tab === 'purchase') {
           // caixa revelada pelo contorno claro: as divisórias fracas de dentro dela e a imagem do item a partem em
           // pedaços e células incertas; vira a caixa inteira se o rótulo dela for lido (gravação 2026-12-20-190538)
