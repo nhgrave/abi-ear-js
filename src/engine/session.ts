@@ -533,7 +533,8 @@ export class VendorSession {
    *   célula vermelha, lida como caixa;
    * - exatamente a junção de duas ou mais caixas guardadas: o tooltip esconde a divisória entre elas;
    * - uma ou mais caixas guardadas mais células vazias em volta, numa leitura com células incertas ou tooltip, ou
-   *   com texto claro abaixo do rótulo (lit): o tooltip cobre a beira da caixa e o vazio ao lado.
+   *   com texto claro abaixo do rótulo (lit): o tooltip cobre a beira da caixa e o vazio ao lado;
+   * - acesa e dentro de uma caixa revelada guardada (a imagem do item a parte): esta não vira válida com o tempo.
    * A mesma forma por SUSPECT_MAX_MS passa a valer (a caixa guardada é que estava errada). */
   private withoutSuspects(scan: GridScan, nowMs: number): GridScan {
     const off = this.rowOffset
@@ -563,6 +564,15 @@ export class VendorSession {
       // numa leitura limpa e vale na hora)
       const grown =
         (murky || rect.lit) && parts.length >= 1 && extra.length > 0 && !stored.some((b) => !parts.includes(b) && extra.some((k) => b.cells().has(k)))
+      // pedaço aceso de uma caixa revelada: a imagem do item cria divisórias falsas, e com o tooltip por cima a junção
+      // dos pedaços não é feita; vale enquanto durar (gravação 2026-12-26-201838: o bule partiu a 2x2 do Deluxe Tea Set)
+      const piece =
+        rect.lit === true &&
+        stored.some((b) => b.revealedItem !== null && b.w * b.h > rect.w * rect.h && b.col <= rect.col && rect.col + rect.w <= b.col + b.w && b.row <= row && row + rect.h <= b.row + b.h)
+      if (piece) {
+        drop.add(rect)
+        return
+      }
       if (!lifted && !merged && !grown) return
       const key = `${rect.col},${row},${rect.w},${rect.h}`
       const since = this.suspects.get(key) ?? nowMs
