@@ -20,6 +20,12 @@ const TOP_K = 24
 const SPARSE = Array.from(T_ZERO, (t, k) => ({ t, dx: k % ARROW.w, dy: Math.floor(k / ARROW.w) }))
   .sort((p, q) => Math.abs(q.t) - Math.abs(p.t))
   .slice(0, SPARSE_N)
+// buffers das somas integrais e deslocamentos do modelo esparso, reaproveitados entre chamadas (um por quadro, às vezes
+// dois): a página roda num worker só, sem chamadas simultâneas
+let integralSum = new Float64Array(0)
+let integralSq = new Float64Array(0)
+let sparseWidth = 0
+let sparseOffsets = new Int32Array(0)
 
 /** Melhor posição do modelo com o canto dentro de `region` ([x, y, w, h], a janela inteira onde o modelo cabe).
  * Devolve o canto do modelo e a nota, como cv2.matchTemplate + minMaxLoc. */
@@ -37,8 +43,15 @@ export function matchArrow(gray: Gray, region: [number, number, number, number])
 
   // Somas integrais (tamanho (rw+1)×(rh+1)) de I e I² da região.
   const iw = rw + 1
-  const sum = new Float64Array(iw * (rh + 1))
-  const sq = new Float64Array(iw * (rh + 1))
+  const integralSize = iw * (rh + 1)
+  if (integralSum.length < integralSize) {
+    integralSum = new Float64Array(integralSize)
+    integralSq = new Float64Array(integralSize)
+  }
+  const sum = integralSum
+  const sq = integralSq
+  sum.fill(0, 0, integralSize)
+  sq.fill(0, 0, integralSize)
   const data = gray.data
   for (let y = 0; y < rh; y++) {
     let rs = 0
@@ -60,8 +73,11 @@ export function matchArrow(gray: Gray, region: [number, number, number, number])
   // Estágio 1: nota aproximada só com os pixels mais informativos do modelo (SPARSE), para ranquear.
   // Estágio 2: nota exata (TM_CCOEFF_NORMED) só nas TOP_K melhores posições. Sem isso a busca no grid
   // inteiro custa 238 multiplicações por posição e passa de 150 ms.
-  const offs = new Int32Array(SPARSE.length)
-  for (let n = 0; n < SPARSE.length; n++) offs[n] = SPARSE[n].dy * gray.w + SPARSE[n].dx
+  if (sparseWidth !== gray.w) {
+    sparseWidth = gray.w
+    sparseOffsets = Int32Array.from(SPARSE, (p) => p.dy * gray.w + p.dx)
+  }
+  const offs = sparseOffsets
   const topScore = new Float64Array(TOP_K).fill(-Infinity)
   const topPos = new Int32Array(TOP_K) // y * nx + x
   let minIdx = 0

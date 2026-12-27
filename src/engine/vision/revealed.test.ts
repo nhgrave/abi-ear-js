@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backgroundTint, boxImage, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type IconSource } from './revealed'
+import { accepts, backgroundTint, boxImage, rarityOf, identify, iconImage, iconScore, ICON_FILL, joinOutlined, mergeRevealedPieces, outlinedRevealed, revealedBoxes, SIG_CELL, type BoxImage, type IconSource } from './revealed'
 import { rgbaToGray, type Gray } from './image'
 import type { BoxRect, GridGeometry, GridScan } from './types'
 import type { Rgba } from './vendor-tab'
@@ -238,5 +238,50 @@ describe('outlinedRevealed', () => {
   it('keeps the scan when a tooltip lies over the box', () => {
     const scan: GridScan = { geometry: G, boxes: [], uncertain: new Set(['1,0']), overlays: [[150, 60, 260, 120]] }
     expect(joinOutlined(scan, [REVEALED])).toBe(scan)
+  })
+})
+
+describe('rarityOf', () => {
+  it('reads the rarity from the background colors measured in the recordings', () => {
+    for (const c of [[44, 30, 8], [38, 24, 9], [45, 28, 6], [48, 38, 25], [43, 29, 8]] as const) expect(rarityOf(c)).toBe(5)
+    for (const c of [[29, 21, 42], [23, 18, 34], [27, 20, 39], [28, 21, 42]] as const) expect(rarityOf(c)).toBe(4)
+  })
+
+  it('says nothing about colors it does not know (gray, washed out by a tooltip or the cursor)', () => {
+    for (const c of [[15, 17, 17], [64, 53, 44], [49, 43, 31], [57, 48, 35]] as const) expect(rarityOf(c)).toBeNull()
+  })
+})
+
+describe('accepts', () => {
+  it('a high score with some margin, or a lower score with a wide margin', () => {
+    expect(accepts(0.91, 0.26)).toBe(true) // Car Battery
+    expect(accepts(0.46, 0.21)).toBe(true) // Hydraulic Expander: ícone da base diferente do jogo
+    expect(accepts(0.58, 0.52)).toBe(false) // Gold Cube contra Gold Phone: parecidos demais
+    expect(accepts(0.28, 0.25)).toBe(false) // revelada só a qualidade (sem item à mostra)
+    expect(accepts(0.38, 0.1)).toBe(false) // nota baixa demais mesmo com folga
+  })
+})
+
+describe('identify with a lower score', () => {
+  // padrões independentes: a caixa é a soma de 4, e cada um bate ~0,5 com ela (1/√4)
+  const SIZE = 48 * 48
+  const pattern = (seed: number) => {
+    let x = seed
+    return Float64Array.from({ length: SIZE }, () => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 2 ** 32) - 0.5)
+  }
+  const image = (v: Float64Array): BoxImage => {
+    const rgba = new Uint8ClampedArray(SIZE * 4)
+    v.forEach((g, i) => rgba.set([128 + g * 60, 128 + g * 60, 128 + g * 60, 255], i * 4))
+    return { w: 48, h: 48, rgba }
+  }
+  const [a, b, c, d, e] = [1, 2, 3, 4, 5].map(pattern)
+  const box = image(a.map((v, i) => v + b[i] + c[i] + d[i]))
+
+  it('a lone candidate needs the wide margin over the other items of the size too', () => {
+    const only = [{ itemId: 1, image: image(a) }]
+    expect(identify(box, only)).toMatchObject({ itemId: 1 }) // sem rivais: o segundo é 0
+    expect(identify(box, only, () => [image(e)])).toMatchObject({ itemId: 1 }) // rival que não se parece
+    expect(identify(box, only, () => [image(b)])).toBeNull() // rival tão parecido quanto
+    expect(identify(box, only, () => null)).toBeNull() // ícones dos rivais carregando
   })
 })

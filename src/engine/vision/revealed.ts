@@ -11,6 +11,17 @@ export const ICON_FILL = 0.8 // fração da caixa que a imagem do item ocupa (no
 export const REVEALED_TINT = 8 // fundo com canais diferentes por isso: colorido pela raridade (o comum é cinza ~15,17,17)
 export const MIN_SCORE = 0.6 // item certo ~0,74–0,92; o melhor ícone numa caixa comum fica abaixo de 0,5
 export const MIN_MARGIN = 0.15 // folga sobre o segundo ícone (na gravação, o segundo ficou abaixo de 0,45)
+// ou nota menor com folga grande: o Hydraulic Expander (2026-12-20-190538) bate 0,44–0,48 contra 0,21 do segundo (o
+// ícone da base é outra imagem); nas reveladas sem item à mostra (só a qualidade) o melhor fica em até 0,28, com folga
+// de no máximo 0,07
+export const MIN_SCORE_WIDE = 0.4
+export const MIN_MARGIN_WIDE = 0.2
+
+/** Se a melhor nota, com essa segunda, identifica o item. */
+export function accepts(best: number, second: number): boolean {
+  const margin = best - second
+  return (best >= MIN_SCORE && margin >= MIN_MARGIN) || (best >= MIN_SCORE_WIDE && margin >= MIN_MARGIN_WIDE)
+}
 
 /** Imagem RGBA (ícone do item ou caixa reamostrada). */
 export type IconSource = { w: number; h: number; data: Uint8ClampedArray | Uint8Array }
@@ -19,32 +30,49 @@ export type BoxImage = { w: number; h: number; rgba: Uint8ClampedArray }
 
 const at = (img: Rgba, x: number, y: number) => (y * img.w + x - (img.x0 ?? 0)) * 4
 
-/** Diferença entre o maior e o menor canal da cor média do fundo, nos dois cantos de baixo da caixa (longe da imagem
- * do item, que fica no centro). */
-export function backgroundTint(img: Rgba, geom: GridGeometry, box: BoxRect): number {
+/** Cor média do fundo nos dois cantos de baixo da caixa (longe da imagem do item, que fica no centro), ou null se
+ * os cantos caem fora do quadro. */
+export function backgroundColor(img: Rgba, geom: GridGeometry, box: BoxRect): [number, number, number] | null {
   const [ox, oy] = cellOrigin(geom, box.col, box.row)
   const bw = Math.round(box.w * geom.pitch)
   const bh = Math.round(box.h * geom.pitch)
   const x0 = img.x0 ?? 0
-  const sum = [0, 0, 0]
+  let r = 0
+  let g = 0
+  let b = 0
   let n = 0
   for (const left of [3, bw - 9]) {
     for (let y = bh - 8; y < bh - 3; y++) {
+      const sy = Math.round(oy) + y
+      if (sy < 0 || sy >= img.h) continue
       for (let x = left; x < left + 6; x++) {
         const sx = Math.round(ox) + x
-        const sy = Math.round(oy) + y
-        if (sx < x0 || sx >= x0 + img.w || sy < 0 || sy >= img.h) continue
+        if (sx < x0 || sx >= x0 + img.w) continue
         const i = at(img, sx, sy)
-        sum[0] += img.data[i]
-        sum[1] += img.data[i + 1]
-        sum[2] += img.data[i + 2]
+        r += img.data[i]
+        g += img.data[i + 1]
+        b += img.data[i + 2]
         n++
       }
     }
   }
-  if (n === 0) return 0
-  const avg = sum.map((v) => v / n)
-  return Math.max(...avg) - Math.min(...avg)
+  return n === 0 ? null : [r / n, g / n, b / n]
+}
+
+/** A raridade (como `rarity` na base) pela cor do fundo da caixa revelada, ou null se a cor não é uma das medidas.
+ * Medido nas gravações (cantos de baixo): dourado ~(44,30,8) nos itens de raridade 5 (Car Battery, Mutant Heart
+ * Sample...), roxo ~(28,21,41) nos de raridade 4 (Portable Jack, Space Boy Comic). Um tooltip ou o cursor por cima
+ * clareia o canto e sai acinzentado, ~(57,48,35), com (r - b) / r ~0,4 contra 0,5–0,9 no dourado: fica de fora. Azul e vermelho ainda sem medida. */
+export function rarityOf([r, g, b]: readonly [number, number, number]): number | null {
+  if (r >= g + 8 && g >= b + 8 && (r - b) / r >= 0.45) return 5 // acinzentado: (r - b) / r ~0,3–0,4
+  if (b >= r + 5 && r >= g + 4) return 4
+  return null
+}
+
+/** Diferença entre o maior e o menor canal da cor média do fundo: colorido pela raridade quando revelada. */
+export function backgroundTint(img: Rgba, geom: GridGeometry, box: BoxRect): number {
+  const c = backgroundColor(img, geom, box)
+  return c ? Math.max(...c) - Math.min(...c) : 0
 }
 
 /** Média de área de um retângulo da fonte em cada pixel do destino; o que cai fora da fonte conta como transparente. */
@@ -124,7 +152,11 @@ export function iconScore(box: BoxImage, icon: BoxImage): number {
 }
 
 /** O item da caixa revelada entre os candidatos, ou null se nenhum bate o bastante ou dois batem parecido. */
-export function identify(box: BoxImage, icons: { itemId: number; image: BoxImage }[]): { itemId: number; score: number } | null {
+export function identify(
+  box: BoxImage,
+  icons: { itemId: number; image: BoxImage }[],
+  rivals?: () => BoxImage[] | null,
+): { itemId: number; score: number } | null {
   let best = { itemId: -1, score: -Infinity }
   let second = 0
   for (const { itemId, image } of icons) {
@@ -134,7 +166,16 @@ export function identify(box: BoxImage, icons: { itemId: number; image: BoxImage
       best = { itemId, score }
     } else if (score > second) second = score
   }
-  return best.score >= MIN_SCORE && best.score - second >= MIN_MARGIN ? best : null
+  if (!accepts(best.score, second)) return null
+  if (best.score >= MIN_SCORE && best.score - second >= MIN_MARGIN) return best
+  // pela nota menor: a folga vale também contra `rivals` (os outros itens do tamanho, fora da categoria e da raridade).
+  // Com um só candidato o segundo seria 0 e qualquer nota acima de 0,4 passaria (o item certo pode não estar entre
+  // eles: categoria lida errada, base mais velha que o jogo). null de `rivals`: ícones ainda carregando
+  if (!rivals) return best
+  const others = rivals()
+  if (others === null) return null
+  for (const image of others) second = Math.max(second, iconScore(box, image))
+  return best.score - second >= MIN_MARGIN_WIDE ? best : null
 }
 
 export const MAX_ITEM_CELLS = 3 // maior largura e altura de item na base
@@ -173,13 +214,19 @@ export function mergeRevealedPieces(img: Rgba, geom: GridGeometry, boxes: readon
 }
 
 /** Caixa revelada achada num quadro, em células da tela, com a imagem dela para comparar com os ícones. */
-export type RevealedBox = { col: number; row: number; w: number; h: number; image: BoxImage }
+/** `color`: a cor média do fundo (a da raridade). */
+export type RevealedBox = { col: number; row: number; w: number; h: number; image: BoxImage; color: [number, number, number] }
 
 /** As caixas inteiras com imagem abaixo do rótulo (lit) e fundo colorido: as que o jogo revelou. */
 export function revealedBoxes(img: Rgba, geom: GridGeometry, boxes: readonly BoxRect[]): RevealedBox[] {
-  return boxes
-    .filter((b) => b.lit && !b.clipped && backgroundTint(img, geom, b) >= REVEALED_TINT)
-    .map((b) => ({ col: b.col, row: b.row, w: b.w, h: b.h, image: boxImage(img, geom, b) }))
+  const out: RevealedBox[] = []
+  for (const b of boxes) {
+    if (!b.lit || b.clipped) continue
+    const color = backgroundColor(img, geom, b)
+    if (!color || Math.max(...color) - Math.min(...color) < REVEALED_TINT) continue
+    out.push({ col: b.col, row: b.row, w: b.w, h: b.h, image: boxImage(img, geom, b), color })
+  }
+  return out
 }
 
 // O contorno da caixa revelada (gravação 2026-12-20-190538): linha fina de cinza ~125 com ~30–50 dos dois lados. As

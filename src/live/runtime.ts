@@ -11,12 +11,13 @@ import workletUrl from './audio-worklet.ts?worker&url'
 import { DIGIT_MODELS_URL, LABEL_MODELS_URLS, loadDigitModels, loadLabelModels } from './label-data'
 import { createIconLookup } from './icons'
 import { audioTimeMs, DISPLAY_MEDIA_OPTIONS, outputTimestamp, streamProblemKeys } from './capture'
-import { LiveEvents, pickupEvent, priceEvent, type LiveEvent } from './live-events'
+import { boxSnapshot, LiveEvents, pickupEvent, priceEvent, type LiveEvent } from './live-events'
 import { audioHealth, cursorHealth, screenHealth, vendorHealth, type Health } from './health'
 import type { AudioIn, AudioOut, VisionIn, VisionOut } from './protocol'
 
 const FRAME_INTERVAL_MS = 100 // 10 quadros por segundo: duas ou três amostras do cursor na janela da atribuição
 const HEALTH_INTERVAL_MS = 500
+const WORKER_ERRORS_TO_FAIL = 10 // erros seguidos da visão até avisar (cerca de 1 s de quadros)
 const PROFILE_KEY = 'abi-ear.profile'
 
 type Ref = { soundId: number; name: string; samples: Float32Array }
@@ -121,11 +122,30 @@ export function createRuntime() {
   let lastChunkMs: number | null = null
   let lastFrameMs: number | null = null
   let lastNoCursorMs: number | null = null
+  let lastLeveledMs: number | null = null // último quadro corrigido pela curva dos níveis (filtro de imagem)
   let means: [number, number][] = []
   let scores: number[] = []
   let nearMisses: number[] = []
   const events = new LiveEvents()
   const soundName = (id: number) => ds?.sounds.get(id)?.pickup ?? String(id)
+  const itemName = (id: number) => ds?.items.get(id)?.name ?? String(id)
+  /** A sessão do vendedor para o registro (o gravador a recebe no começo: o que a página trazia de antes). */
+  const sessionEvent = (reason: 'start' | 'clear' | 'new'): LiveEvent | null =>
+    controller && {
+      type: 'session',
+      t: performance.timeOrigin + performance.now(),
+      reason,
+      profiles: controller.profiles(),
+      boxes: [...controller.session.boxes.values()].filter((b) => b.hasData).map((b) => boxSnapshot(b, soundName, itemName)),
+    }
+  let sessionsSeen = 0
+  /** A página trocou de sessão sozinha (outro vendedor, estoque muito mudado) ou pelo Limpar. */
+  const noteSession = (reason: 'clear' | 'new') => {
+    if (!controller || controller.sessions === sessionsSeen) return
+    sessionsSeen = controller.sessions
+    const e = sessionEvent(reason)
+    if (e) events.emit(e)
+  }
   const publishState = () => events.state(performance.timeOrigin + performance.now(), state.health, state.problems)
 
   const refresh = () => {
@@ -159,7 +179,7 @@ export function createRuntime() {
   function onPickupOutcome(out: PickupOutcome): void {
     const sound = soundName(out.event.soundId)
     const box = out.kind === 'assigned' ? (controller?.session.boxByUid(out.uid) ?? null) : null
-    events.emit(pickupEvent(out, sound, box, performance.timeOrigin))
+    events.emit(pickupEvent(out, sound, box, performance.timeOrigin, soundName))
     state.lastPickup = {
       sound,
       score: out.event.score,
@@ -178,7 +198,7 @@ export function createRuntime() {
     state.health = {
       audio: audioHealth({ sharing: state.sharing, hasTrack: (live?.stream.getAudioTracks().length ?? 0) > 0, lastChunkMs, now, scores, nearMisses }),
       screen: screenHealth({ sharing: state.sharing, lastFrameMs, now, means }),
-      vendor: vendorHealth({ lastSeen: state.sharing ? (controller?.session.lastSeen ?? null) : null, now, sharingSinceMs: sharingSince }),
+      vendor: vendorHealth({ lastSeen: state.sharing ? (controller?.session.lastSeen ?? null) : null, now, sharingSinceMs: sharingSince, lastLeveledMs }),
       cursor: cursorHealth({ vendorVisible, lastArrowMs: controller?.lastArrowMs ?? null, now, lastNoCursorMs }),
     }
     publishState()
@@ -224,6 +244,7 @@ export function createRuntime() {
       nearMisses = []
       means = []
       lastNoCursorMs = null
+      lastLeveledMs = null
 
       // áudio: worklet -> tempo da página -> worker de escuta
       const audioWorker = (l.audioWorker = new Worker(new URL('./audio.worker.ts', import.meta.url), { type: 'module' }))
@@ -267,14 +288,24 @@ export function createRuntime() {
       if (models) visionWorker.postMessage({ type: 'models', models } satisfies VisionIn) // antes dos quadros
       if (digits) visionWorker.postMessage({ type: 'digits', digits } satisfies VisionIn)
       let busy = false
+      let errors = 0 // erros seguidos da análise: um quadro ruim passa, uma falha que se repete para a captura
       visionWorker.onmessage = (e: MessageEvent<VisionOut>) => {
         busy = false
-        if (token !== session || e.data.type !== 'result') return
+        if (token !== session) return
+        if (e.data.type === 'error') {
+          if (++errors >= WORKER_ERRORS_TO_FAIL) fail('problem.worker')
+          return
+        }
+        if (e.data.type !== 'result') return
+        errors = 0
         const r = e.data.result
-        for (const priced of controller!.onFrame(r)) events.emit(priceEvent(priced, performance.timeOrigin + r.t))
+        const priced = controller!.onFrame(r)
+        noteSession('new')
+        for (const p of priced) events.emit(priceEvent(p, performance.timeOrigin + r.t))
         for (const out of controller!.confirmLifted(r.t)) onPickupOutcome(out)
         lastFrameMs = r.t
         means.push([r.t, r.mean])
+        if (r.leveled) lastLeveledMs = r.t
         const [w, h] = e.data.size
         if (!state.resolution || state.resolution[0] !== w || state.resolution[1] !== h) state.resolution = [w, h]
         visionWorker.postMessage({ type: 'hint', hint: controller!.hint() } satisfies VisionIn)
@@ -294,6 +325,7 @@ export function createRuntime() {
         document.body.appendChild(video)
         video.srcObject = stream
         await video.play().catch(() => {})
+        if (token !== session) return // parou de compartilhar enquanto o vídeo começava: não religa nada
         l.timers.push(
           window.setInterval(async () => {
             if (busy || video.videoWidth === 0 || token !== session) return
@@ -349,6 +381,7 @@ export function createRuntime() {
   function clear(): void {
     if (state.example) return leaveExample()
     controller?.clear()
+    noteSession('clear')
     state.lastPickup = null
     refresh()
   }
@@ -376,14 +409,21 @@ export function createRuntime() {
     state.health = idleHealth()
     state.lastPickup = null
     controller?.clear()
+    noteSession('clear')
     refresh()
   }
 
   /** O stream compartilhado agora (o gravador do modo local usa o mesmo). */
   const stream = (): MediaStream | null => live?.stream ?? null
 
-  /** Assina o que a análise ao vivo faz (pegadas, saúde, avisos); devolve o cancelamento. */
-  const onEvent = (fn: (e: LiveEvent) => void): (() => void) => events.on(fn)
+  /** Assina o que a análise ao vivo faz (pegadas, saúde, avisos); quem chega recebe a sessão atual. Devolve o
+   * cancelamento. */
+  const onEvent = (fn: (e: LiveEvent) => void): (() => void) => {
+    const off = events.on(fn)
+    const e = sessionEvent('start')
+    if (e) fn(e)
+    return off
+  }
 
   return { state, load, start, stop, setProfile, clear, showExample, leaveExample, dataset: () => ds, stream, onEvent }
 }

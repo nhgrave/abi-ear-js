@@ -62,3 +62,19 @@ it('uses the categories read to tell apart rows of boxes with the same shapes', 
   const unread = new Map([...curr.labels].map(([k, v]) => [k, k.startsWith('0,') ? null : v]))
   expect(estimateRowShift(prev.boxes, curr.boxes, undefined, prev.labels, unread)).toBe(-3)
 })
+
+it('counts the share of matches only among boxes that land on cells it can see', () => {
+  // gravação 2026-11-29-211510, 00:15:13.8: rolou uma linha para cima e um tooltip cobre 27 células; só 2 caixas de
+  // antes caem fora dele, e as duas casam. Contra as 9 caixas de antes ficava abaixo de 40%: incerto, e a sessão
+  // punha a vista abaixo de tudo o que já tinha visto
+  const parse = (s: string) => s.split(' ').map((t) => { const [c, r, wh] = t.split(','); const [w, h] = wh.split('x').map(Number); return b(Number(c), Number(r), w, h) })
+  const prev = parse('0,1,2x2 2,1,2x2 4,1,2x2 6,1,2x2 0,3,2x3 2,3,2x3 4,3,2x3 6,3,3x2 0,6,3x2')
+  const prevLabels = new Map([['0,1', 'Flammables'], ['2,1', 'Flammables'], ['4,1', 'Flammables'], ['6,1', 'Mystery Cargo'], ['0,3', 'Uncommon Mystery Cargo'],
+    ['2,3', 'Uncommon Mystery Cargo'], ['4,3', 'Uncommon Mystery Cargo'], ['6,3', 'Energy Items'], ['0,6', 'Energy Items']])
+  const curr = parse('0,0,2x2 2,0,2x2 4,0,2x2 6,0,2x2 6,2,2x2 6,4,3x2 0,5,1x1 0,6,2x1 6,6,3x2')
+  const currLabels = new Map<string, string | null>([['0,0', 'Household Items'], ['2,0', 'Household Items'], ['4,0', 'Rare Mystery Cargo'], ['6,0', 'Building Materials'],
+    ['6,2', 'Mystery Cargo'], ['6,4', 'Energy Items'], ['0,5', null], ['0,6', null], ['6,6', 'Mystery Cargo']])
+  const uncertain = new Set('0,2 0,3 1,2 0,4 1,3 1,4 1,5 2,2 3,2 2,3 2,4 2,5 2,6 3,5 3,6 3,3 3,4 4,2 5,2 5,3 4,3 4,4 4,5 4,6 5,4 5,5 5,6'.split(' '))
+  expect(estimateRowShift(prev, curr, undefined, prevLabels, currLabels)).toBeNull()
+  expect(estimateRowShift(prev, curr, undefined, prevLabels, currLabels, { rows: 9, uncertain })).toBe(1)
+})

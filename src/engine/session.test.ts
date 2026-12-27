@@ -146,13 +146,27 @@ it('expiry', () => {
   expect(s.isExpired(10100)).toBe(true)
 })
 
-it('tracked box hits average', () => {
+it('tracked box has one sound: the one heard most often, its scores averaged', () => {
   const b = new TrackedBox(0, 0, 1, 1)
   b.addHits([hit(1, 0.8), hit(2, 0.7)])
   b.addHits([hit(1, 0.9)])
   b.addHits([])
   expect(b.picks).toBe(3)
-  expect(b.hits().map((h) => [h.soundId, Math.round(h.score * 100) / 100])).toEqual([[1, 0.85], [2, 0.7]])
+  expect(b.hits().map((h) => [h.soundId, Math.round(h.score * 100) / 100])).toEqual([[1, 0.85]])
+})
+
+it('a sound heard once does not join the one heard nine times (recording 2026-12-26-002258, the metal bottle)', () => {
+  const b = new TrackedBox(6, 1, 1, 2)
+  b.addHits([hit(2, 0.95)]) // ruído de antes, mais parecido que o som do item
+  for (let i = 0; i < 9; i++) b.addHits([hit(1, 0.87)])
+  expect(b.hits()).toEqual([{ soundId: 1, score: 0.87 }])
+})
+
+it('two sounds heard as often: the better score is the sound of the box', () => {
+  const b = new TrackedBox(0, 0, 1, 1)
+  b.addHits([hit(1, 0.8)])
+  b.addHits([hit(2, 0.9)])
+  expect(b.hits()).toEqual([{ soundId: 2, score: 0.9 }])
 })
 
 it('new twin does not steal result of box still in place', () => {
@@ -367,6 +381,32 @@ it('lifted box read as a smaller box inside it keeps the stored box', () => {
   s.applyScan(makeScan([box(1, 1, 1, 1), B, C, D, E]), NONE, 500)
   expect(s.boxAtScreen(64 + 10, 64 + 10)!.uid).toBe(uid)
   expect(s.boxes.has('1,1')).toBe(false)
+})
+
+it('a revealed box read in pieces by its item picture keeps its shape, however long it lasts', () => {
+  // gravação 2026-12-26-201838: o bule do Deluxe Tea Set partiu a 2x2 revelada em 1x1 + 1x1 + 1x2 (acesos) com o
+  // cursor parado nela; depois de SUSPECT_MAX_MS os pedaços valiam, a 2x2 saía e um pedaço virou Gold Pen
+  const s = new VendorSession()
+  s.applyScan(makeScan(LAYOUT), LABELS, 0)
+  const big = get(s, '0,0')
+  big.revealedItem = 42
+  const lit = (b: BoxRect): BoxRect => ({ ...b, lit: true })
+  for (let t = 500; t <= 20000; t += 500) {
+    const covered = t < 12000 || t % 1000 === 0 // o tooltip por cima por mais de SUSPECT_MAX_MS, depois vai e volta
+    const pieces = covered ? [lit(box(0, 1, 1, 1))] : [lit(box(0, 0, 1, 1)), lit(box(1, 0, 1, 2)), lit(box(0, 1, 1, 1))]
+    s.applyScan(makeScan([...pieces, B, C, D, E], covered ? [[0, 0], [1, 0], [1, 1]] : []), NONE, t)
+  }
+  expect(get(s, '0,0')).toMatchObject({ uid: big.uid, w: 2, h: 2, revealedItem: 42 })
+  expect(s.boxes.has('1,0')).toBe(false)
+  expect(s.boxes.has('0,1')).toBe(false)
+})
+
+it('the cells of a bought revealed box take the new boxes read there', () => {
+  const s = new VendorSession()
+  s.applyScan(makeScan(LAYOUT), LABELS, 0)
+  get(s, '0,0').revealedItem = 42
+  for (let t = 500; t <= 2000; t += 500) s.applyScan(makeScan([box(0, 0, 1, 1), box(1, 0, 1, 2), box(0, 1, 1, 1), B, C, D, E]), NONE, t)
+  expect(get(s, '0,0')).toMatchObject({ w: 1, h: 1, revealedItem: null })
 })
 
 it('two boxes read as one keep their identity while merged', () => {

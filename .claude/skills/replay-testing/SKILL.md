@@ -24,15 +24,25 @@ data before it ships. All scripts below live in `.claude/skills/replay-testing/s
 | See a frame (then Read the jpg) | `bash scripts/frame.sh <name> <ms> [vendor\|full\|top\|bottom\|zoom:X,Y,W,H]` |
 | Rebuild label models of a language | `bash scripts/build-labels.sh pt\|en` |
 | Tooltips and the price read in them | `bash scripts/probe.sh <name> prices [from-ms] [to-ms] [step-ms]` |
+| Revealed boxes and their background color (rarity) | `bash scripts/probe.sh <name> revealed [from-ms] [to-ms] [step-ms]` |
+| Replay as a busy live page (drop a share of frames at random) | `ABI_REPLAY_DROP=0.3 ABI_REPLAY_SEED=<n> bash scripts/replay.sh ...` |
 | Rebuild the digit models (tooltip price) | `bash scripts/build-digits.sh [--except <name>]` |
 | Rebuild the tooltip title models (category name above the price) | `bash scripts/build-titles.sh <name>:<en\|pt> ...` (slow: background) |
+| Replay with an image filter like NVIDIA Freestyle | `ABI_REPLAY_FILTER="bright=40" bash scripts/replay.sh ...` (steps in `src/engine/image-filters.ts`) |
+| Vision under 30 filters on the labels-truth frames, with non-vendor negatives | `ABI_PROBE_RECS=$REC_ROOT ABI_PROBE_OUT=<file> [ABI_PROBE_LEVELS=1] [ABI_PROBE_NEG=0] npx vitest run src/engine/filters.probe.test.ts` (slow with negatives: background) |
 | Round without noise weights / without lifted-box confirmation | `ABI_REPLAY_WHITEN=0` / `ABI_REPLAY_LIFTED=0 bash scripts/replay.sh ...` |
 
-Groups: `en` = the 5 English recordings with the desktop app log (the attribution and category reference);
+Groups: `en` = the 5 English recordings of 02–03/11 (4 from the prototype recorder, without events.jsonl: the round
+lists the box of each pickup and compares it with the previous round);
 `pt` = recordings whose `labels-truth.json` says `"language": "pt"`; `all` = both. Known recordings: `recordings.md`.
 
 ## Analyzing a new recording
-1. Read `events.jsonl` pickups: `grep '"type":"pickup"' <rec>/events.jsonl` (outcome, reason, box, label).
+1. Read `events.jsonl` pickups: `grep '"type":"pickup"' <rec>/events.jsonl` (outcome, reason, box, label; since
+   26/12 also `hits`, every sound that entered the pickup, and the box `picks` and `candidates` after it).
+   `grep '"type":"session"'`: the vendor session the page had when the recording started (`reason: "start"`, what came
+   from before the recording), when the grid was cleared (`"clear"`) and when the page swapped sessions by itself
+   (`"new"`). Each box with data lists its sounds (mean score, times heard) and its list. A box whose list differs from
+   its twin's with no pickup in the recording to explain it: look at its `sounds` in the `start` snapshot.
 2. `probe.sh <rec> timeline` to find when the vendor is open and how many boxes have text but no category.
 3. For each complaint, find the moment (ms = frame name), look with `frame.sh`, and confirm with `probe.sh ... boxes`.
 4. Missing categories: write `<rec>/labels-truth.json` (frames where the cursor is off the boxes, boxes as listed
@@ -59,20 +69,37 @@ found, most harmful first (a pickup on the wrong box, a candidate list that misl
   know). Problems that are not the page's go in the section too, marked "sem correção na página", with any
   workaround for the author (e.g. record again).
 
+The author starts recording after opening the merchant, sometimes in the middle of dragging items. Missing time at
+the start of a recording is expected and is not a recorder problem: only gaps between frames count (`gaps.sh`).
+
 If nothing went wrong, write "Nenhuma: …" with the one line that shows it, such as "44 de 44 iguais ao vivo fora do buraco
 de 9,6 s do gravador". Propose and wait: do not start a fix the author has not asked for. Open items the author
 accepts go to `docs/superpowers/next-steps.md`.
 
+## Image filters (NVIDIA Freestyle, ReShade)
+The grid is found with any filter (local contrast and periodicity). Two things depended on fixed levels: the Purchase
+tab (orange) and the box borders (gray above 50). `vendor-tab.ts` falls back to the brighter and warmer half of the
+bar (9-column grid, a strip ~0.44 cell tall), and the pipeline takes the screen as the vendor with 4 categories read;
+`vision/levels.ts` measures box background, border and label text on the vendor grid and maps them back to 16/66/191.
+Without a filter the curve stays off: a round must stay identical to the previous one and print no
+`quadros com a curva dos níveis` line. `negatives.txt` lists stash, loot and Sell frames: none may be accepted as the
+vendor without a filter. Before 24/12, `bright=40` gave 0 pickups assigned and 0 prices (the friend's empty list).
+
 ## Reading the results
-- `concorda` / `errada`: same / other box than the desktop app (only `en`). The app is not always right: when a
-  difference looks wrong, look at the frame before calling it a regression (it merged boxes under tooltips).
+- `pegadas (sem events.jsonl)`: recordings without a live log; the box (or reason) of each pickup, and how many
+  changed since the previous round. Look at the frames of the changed ones before calling them a regression.
 - `contra o ao vivo`: replay vs what the live page did. Box rows can differ by a constant (the session anchors rows
-  at the first scan): `diferente` with every row shifted by the same amount is not a real difference.
+  at the first scan): since 24/12 the most common row difference, when it explains 3 or more pickups on the same box
+  (column, size, category), counts as `igual` and is shown as `igual com a linha ±N`. Rounds before that count them
+  as `diferente`.
 - `? (moving)`, `? (no-box)`, `? (no-cursor)`: pickup left unassigned on purpose; check the frames before the sound.
+- `? (wrong-size)`: the sound heard is made by no item of the size of the box under the cursor (any map), so the
+  pickup does not go to the box (26/12). Ambient noise, the player's own item, a pickup of another box. Each box has one
+  sound, the valid one heard most often (`TrackedBox.hits`).
 - `? (no-frame)`: the recording has no frame in the window before the sound (`gaps.sh`); it cannot be judged.
 - `moving` on one side and a box on the other is usually frame timing (live and replay analyze different frames).
 - `caixas reveladas identificadas`: boxes the game revealed (rarity background, item picture) matched to an item
-  icon. Only 2026-11-07-160851, 2026-11-14-002830 (Ni-Cd Battery Pack, Space Lab Toybox) 2026-11-29-190317 (Titanium Alloy Plate, Mutant Heart Sample) and 2026-12-06-192751 (T-147 Individual Communication Device, Gold Bracelet) have them 2026-12-20-190538 (Sound-Muffling Cotton; the Hydraulic Expander is still missed) and 2026-12-20-214632 (Car Battery; the 1x1 Gold Cube is missed); any identification elsewhere is a false positive. 2026-11-08-155416 has
+  icon. Only 2026-11-07-160851, 2026-11-14-002830 (Ni-Cd Battery Pack, Space Lab Toybox) 2026-11-29-190317 (Titanium Alloy Plate, Mutant Heart Sample), 2026-11-29-211510 (Mutant Heart Sample, Graphics Card) and 2026-12-06-192751 (T-147 Individual Communication Device, Gold Bracelet) have them, plus 2026-12-20-190538 (Sound-Muffling Cotton, and the Hydraulic Expander since 24/12 by the wide-margin rule) and 2026-12-20-214632 (Car Battery; the 1x1 Gold Cube is still missed: Gold Phone scores close), 2026-12-26-201838 (Solar Charger, Deluxe Tea Set) and 2026-12-26-222412 (NVIDIA Vibrance: its Gold Cup is a quality-only reveal, a known false positive); any identification elsewhere is a false positive. 2026-11-08-155416 has
   *quality* reveals ("Qualidade ... revelada": rarity background, generic crate, no item picture): 0 expected there.
 - `preços: N gravados em M caixas, K fora das pools, de T tooltips lidos`: T = frames whose tooltip next to the
   cursor gave a price (Purchase tab only), N = prices written on a box (once per box per scan), K = written prices with no pool for that

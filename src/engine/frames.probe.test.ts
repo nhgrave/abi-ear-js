@@ -13,6 +13,8 @@
  * - prices: os quadros com tooltip (um a cada ABI_PROBE_STEP ms, padrão 300, entre ABI_PROBE_FROM e ABI_PROBE_TO, ou
  *   os de ABI_PROBE_FRAMES): o retângulo do tooltip e o preço lido com ABI_PROBE_DIGITS (padrão
  *   public/data/labels/digits.json, se existir). Com prices-truth.json na gravação, confere os quadros dele.
+ * - revealed: um quadro a cada ABI_PROBE_STEP ms (padrão 500) entre ABI_PROBE_FROM e ABI_PROBE_TO, pela visão da
+ *   página (aba Purchase): cada caixa revelada, na primeira vez que aparece, com a cor média do fundo (a raridade).
  * Modelos: ABI_PROBE_MODELS (arquivos separados por vírgula; padrão en.json e pt.json juntos, como a página).
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -20,7 +22,7 @@ import { join } from 'node:path'
 import { decode } from 'jpeg-js'
 import { describe, it } from 'vitest'
 import { mergeLabelModels } from '../live/label-data'
-import { scanVendor } from './pipeline'
+import { FramePipeline, scanVendor } from './pipeline'
 import { rgbaToGray, type Gray } from './vision/image'
 import { labelScores, readLabels, type LabelModels } from './vision/label-reader'
 import { readPrice, type DigitModels } from './vision/price-reader'
@@ -73,7 +75,7 @@ describe.skipIf(!DIR || !OUT)('frames probe', () => {
           out.push(`== ${f} sem vendedor`)
           continue
         }
-        out.push(`== ${f} ${new Date(Number(f)).toISOString()} grid ${JSON.stringify(scan.geometry)} incertas=[${[...scan.uncertain].join(' ')}]`)
+        out.push(`== ${f} ${new Date(Number(f)).toISOString()} grid ${JSON.stringify(scan.geometry)} incertas=[${[...scan.uncertain].join(' ')}] tooltips=${JSON.stringify(scan.overlays)}`)
         const reads = readLabels(g, scan.geometry, scan.boxes, models)
         for (const b of scan.boxes) {
           const r = reads.find((x) => x.col === b.col && x.row === b.row)
@@ -93,6 +95,30 @@ describe.skipIf(!DIR || !OUT)('frames probe', () => {
           const sc = labelScores(g, scan.geometry, { ...t, clipped: false }, models)
           const rival = [...sc].filter(([l]) => l !== t.label).sort((a, b) => b[1] - a[1])[0]
           out.push(`${t.label} w${t.w}: própria ${(sc.get(t.label) ?? NaN).toFixed(2)} | melhor outra ${rival ? fmt(rival) : '-'}`)
+        }
+      }
+    } else if (MODE === 'revealed') {
+      const names = readdirSync(join(DIR!, 'frames')).filter((f) => f.endsWith('.jpg')).map((f) => Number(f.slice(0, -4))).sort((a, b) => a - b)
+      const step = Number(process.env.ABI_PROBE_STEP ?? 500)
+      const to = Number(process.env.ABI_PROBE_TO ?? names[names.length - 1])
+      let next = Number(process.env.ABI_PROBE_FROM ?? names[0])
+      const pipe = new FramePipeline(models)
+      const seen = new Set<string>()
+      let hint = null
+      for (const t of names) {
+        if (t < next || t > to) continue
+        next = t + step
+        const img = decode(readFileSync(join(DIR!, 'frames', `${t}.jpg`)), { useTArray: true, formatAsRGBA: true })
+        const rgba = { w: img.width, h: img.height, data: img.data as unknown as Uint8ClampedArray }
+        const g = rgbaToGray(rgba.data, rgba.w, rgba.h)
+        const r = pipe.process(g, t, hint, rgba)
+        if (r.scan) hint = r.scan.geometry
+        for (const b of r.revealed ?? []) {
+          const label = r.labels.find((x) => x.col === b.col && x.row === b.row && x.w === b.w && x.h === b.h)?.label ?? '-'
+          const key = `${b.col},${b.row},${b.w},${b.h},${label}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          out.push(`${t} ${new Date(t).toISOString()} b(${b.col},${b.row},${b.w},${b.h}) ${label} rgb=${b.color.map((v) => v.toFixed(0)).join(',')}`)
         }
       }
     } else if (MODE === 'prices') {

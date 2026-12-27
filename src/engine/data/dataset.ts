@@ -42,6 +42,7 @@ export class Dataset {
   typeIds = new Map<string, number>()
   typeNames = new Map<number, string>()
   profiles = new Map<number, Profile>()
+  private sizeSounds = new Map<string, ReadonlySet<number>>()
   /** Os preços distintos das pools (o preço bruto que o vendedor mostra no tooltip é um destes). */
   readonly poolPrices: ReadonlySet<number>
 
@@ -87,6 +88,17 @@ export class Dataset {
   }
 
   /** Existe pool da categoria (null: qualquer uma) a esse preço em algum dos perfis? */
+  /** Os sons de pegada dos itens de um tamanho, em qualquer mapa (o vendedor mostra o item sem girar). */
+  soundsOfSize(w: number, h: number): ReadonlySet<number> {
+    const key = `${w}x${h}`
+    let out = this.sizeSounds.get(key)
+    if (!out) {
+      out = new Set([...this.items.values()].filter((it) => it.size[0] === w && it.size[1] === h).map((it) => it.soundId))
+      this.sizeSounds.set(key, out)
+    }
+    return out
+  }
+
   hasPoolAt(profileIds: number[], typeId: number | null, price: number): boolean {
     return profileIds.some((id) => this.poolsFor(id, typeId, price).length > 0)
   }

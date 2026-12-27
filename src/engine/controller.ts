@@ -8,7 +8,7 @@ import { allProfileIds, profilesForLabels, type ProfileChoice } from './profiles
 import { TrackedBox, VendorSession } from './session'
 import type { CandidateView, SessionView } from './view'
 import { boxCells, cellKey, type GridGeometry, type GridScan } from './vision/types'
-import { identify, type BoxImage, type RevealedBox } from './vision/revealed'
+import { identify, rarityOf, type BoxImage, type RevealedBox } from './vision/revealed'
 import { MIN_ARROW_SCORE } from './vision/arrow'
 
 /** Ícone de um item na escala da comparação de caixas reveladas (w x h células), ou null enquanto não carregou. */
@@ -35,7 +35,7 @@ type Pickup = Extract<ListenEvent, { kind: 'pickup' }>
 type NearMiss = Extract<ListenEvent, { kind: 'near-miss' }>
 export type PickupOutcome =
   | { kind: 'assigned'; uid: number; event: Pickup }
-  | { kind: 'unassigned'; reason: Extract<Attribution, { kind: 'none' }>['reason'] | 'no-vendor'; event: Pickup }
+  | { kind: 'unassigned'; reason: Extract<Attribution, { kind: 'none' }>['reason'] | 'no-vendor' | 'wrong-size'; event: Pickup }
 
 const NO_LABELS: ReadonlyMap<string, string | null> = new Map()
 
@@ -52,6 +52,8 @@ const candidateView = (c: Candidate): CandidateView => ({
 
 export class Controller {
   session = new VendorSession()
+  /** Sessões trocadas desde a criação (Limpar, outro vendedor, estoque muito mudado): o registro marca cada troca. */
+  sessions = 0
   profileChoice: ProfileChoice = 'auto'
   vendorVisible = false
   /** Algum rótulo já foi confirmado desde que a página abriu: o jogo está num idioma que a página lê. Só então valem
@@ -157,6 +159,9 @@ export class Controller {
     const reads = [...(this.session.layoutChangedAt === changedBefore ? held : []), ...(r.price ? [{ p: r.price, t: r.t }] : [])]
     // os quadros desde a varredura anterior costumam ler o mesmo tooltip: um evento por caixa, com o preço que ficou nela
     const byBox = new Map<string, PriceAssigned>()
+    let titled = false
+    for (const h of reads) if (this.voteTitle(h.p, h.t)) titled = true
+    if (titled) this.rerankPicked()
     for (const h of reads) {
       const a = this.setPrice(h.p, h.t)
       if (!a) continue
@@ -234,13 +239,27 @@ export class Controller {
       if (!box || box.revealedItem !== null) continue
       const icons: { itemId: number; image: BoxImage }[] = []
       let pending = false
-      for (const id of this.revealCandidates(box)) {
+      // só os itens da raridade da cor do fundo, se ela for conhecida e sobrar algum
+      const fits = this.revealCandidates(box)
+      const rarity = rarityOf(rb.color)
+      const ofRarity = rarity === null ? [] : fits.filter((id) => this.ds.items.get(id)?.rarity === rarity)
+      for (const id of ofRarity.length > 0 ? ofRarity : fits) {
         const image = this.icons(id, rb.w, rb.h)
         if (image) icons.push({ itemId: id, image })
         else pending = true // ícone ainda carregando: tenta no próximo quadro
       }
       if (pending) continue
-      const hit = identify(rb.image, icons)
+      const rivals = () => {
+        const out: BoxImage[] = []
+        for (const [id, it] of this.ds.items) {
+          if (it.size[0] !== rb.w || it.size[1] !== rb.h || icons.some((x) => x.itemId === id)) continue
+          const image = this.icons!(id, rb.w, rb.h)
+          if (image === null) return null
+          out.push(image)
+        }
+        return out
+      }
+      const hit = identify(rb.image, icons, rivals)
       if (!hit) continue
       box.revealedItem = hit.itemId
       this.rerank(box)
@@ -299,7 +318,13 @@ export class Controller {
     const a = attribute(this.history, e.t, (x, y) => this.session.boxAtScreen(x, y))
     if (a.kind === 'none') return { kind: 'unassigned', reason: a.reason, event: e }
     const box = this.session.boxByUid(a.uid)!
-    box.addHits(e.hits)
+    // o formato da caixa nunca muda: som que nenhum item daquele tamanho faz não é dela (ruído do ambiente com o
+    // cursor parado nela; um coração mutante numa caixa 2x2). Caixa cortada pela borda: tamanho incerto, vale tudo.
+    const size = box.size
+    const fitting = size ? this.ds.soundsOfSize(size[0], size[1]) : null
+    const hits = fitting ? e.hits.filter((h) => fitting.has(h.soundId)) : e.hits
+    if (hits.length === 0) return { kind: 'unassigned', reason: 'wrong-size', event: e }
+    box.addHits(hits)
     this.rerank(box)
     return { kind: 'assigned', uid: box.uid, event: e }
   }
@@ -363,7 +388,11 @@ export class Controller {
 
   private newSession(): void {
     this.session = new VendorSession()
+    this.sessions++
     this.votes.clear()
+    // os near-misses e as células vermelhas eram da sessão anterior (outro vendedor, ou Limpar)
+    this.misses = []
+    this.reds = []
   }
 
   private seenLabels(): string[] {
@@ -406,21 +435,37 @@ export class Controller {
       if (r.label === null) continue
       const box = this.session.boxContaining(r.col, r.row + off)
       if (!box || box.col !== r.col || box.row !== r.row + off || box.w !== r.w || box.h !== r.h) continue
-      if (box.label === r.label) {
-        this.votes.delete(box.uid) // leitura que confirma: zera uma contestação em curso
-        continue
-      }
-      const v = this.votes.get(box.uid)
-      const n = v && v.label === r.label ? v.n + 1 : 1
-      this.votes.set(box.uid, { label: r.label, n })
-      if (n < VOTES_TO_ACCEPT) continue
-      this.votes.delete(box.uid)
-      if (box.label === null) box.label = r.label
-      else this.session.replaceBox(box, r.label, t)
-      this.labelsSeen = true
-      changed = true
+      if (this.castVote(box, r.label, t)) changed = true
     }
     if (changed) this.rerankPicked() // os perfis do automático podem ter mudado
+  }
+
+  /** Um voto na categoria da caixa; true se ela mudou. */
+  private castVote(box: TrackedBox, label: string, t: number): boolean {
+    if (box.label === label) {
+      this.votes.delete(box.uid) // leitura que confirma: zera uma contestação em curso
+      return false
+    }
+    const v = this.votes.get(box.uid)
+    const n = v && v.label === label ? v.n + 1 : 1
+    this.votes.set(box.uid, { label, n })
+    if (n < VOTES_TO_ACCEPT) return false
+    this.votes.delete(box.uid)
+    if (box.label === null) box.label = label
+    else this.session.replaceBox(box, label, t)
+    this.labelsSeen = true
+    return true
+  }
+
+  /** O nome no alto do tooltip é a categoria da caixa sob o cursor: vota nela se ela ainda não tem categoria (o tooltip
+   * cobre parte da caixa, que sai incerta e sem leitura do rótulo enquanto o cursor fica nela; gravação
+   * 2026-12-20-214632, 00:46:54). Só com o cursor parado nela (o tooltip da vizinha acompanha o cursor por um instante)
+   * e longe da borda. */
+  private voteTitle(p: FramePrice, t: number): boolean {
+    if (p.title == null || !this.ds.typeIds.has(p.title) || !this.session.settled) return false
+    const box = this.session.boxAtScreen(p.x, p.y)
+    if (!box || box.clipped || box.label !== null || this.nearOtherBox(box, p.x, p.y) || !this.cursorRestedOn(box, t)) return false
+    return this.castVote(box, p.title, t)
   }
 
   /** Caixa com tamanho que nenhum item tem = algo cobre o grid (ou células vazias juntadas na borda): vira célula

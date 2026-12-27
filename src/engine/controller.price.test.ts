@@ -278,3 +278,32 @@ describe('price of a box', () => {
     expect(v).toMatchObject({ price: null, pricedCandidates: null })
   })
 })
+
+describe('category from the tooltip title', () => {
+  // gravação 2026-12-20-214632, 00:46:54: o tooltip cobre parte da caixa sob o cursor, que sai incerta e sem leitura do
+  // rótulo; o nome no alto do tooltip é a categoria dela
+  const unread = BOXES.map((b) => ({ ...b, label: null as unknown as string }))
+  const frameNoLabels = (t: number, opts: { cursor?: [number, number]; price?: FramePrice } = {}): FrameResult => ({ ...frame(t, { ...opts, boxes: unread }), labels: [] })
+
+  it('a box without category takes the title read twice with the cursor resting on it', () => {
+    const c = new Controller(ds)
+    c.setProfile(5)
+    for (const t of [100, 500, 900]) c.onFrame(frameNoLabels(t))
+    for (const t of [1300, 1400, 1500, 1600]) c.onFrame(frameNoLabels(t, { cursor: center(B) }))
+    expect(viewOf(c, B).label).toBeNull()
+    c.onFrame(frameNoLabels(1700, { cursor: center(B), price: { ...at(B, 350000), title: UMC } }))
+    c.onFrame(frameNoLabels(1800, { cursor: center(B), price: { ...at(B, 350000), title: UMC } }))
+    expect(viewOf(c, B).label).toBe(UMC)
+    expect(viewOf(c, A).label).toBeNull()
+  })
+
+  it('not while the cursor just arrived from another box (the tooltip may still be the other one)', () => {
+    const c = new Controller(ds)
+    c.setProfile(5)
+    for (const t of [100, 500, 900]) c.onFrame(frameNoLabels(t))
+    for (const t of [1300, 1400, 1500, 1600]) c.onFrame(frameNoLabels(t, { cursor: center(A) }))
+    c.onFrame(frameNoLabels(1700, { cursor: center(B), price: { ...at(B, 350000), title: 'Mystery Cargo' } }))
+    c.onFrame(frameNoLabels(1800, { cursor: center(B), price: { ...at(B, 350000), title: 'Mystery Cargo' } }))
+    expect(viewOf(c, B).label).toBeNull()
+  })
+})

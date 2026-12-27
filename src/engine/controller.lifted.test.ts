@@ -51,6 +51,13 @@ describe.skipIf(!hasFixtures('merchant.json'))('controller: pickup confirmed by 
     expect(box.hits()).toEqual([{ soundId: 31, score: 0.6 }])
   })
 
+  it('a near miss heard before Clear is not confirmed in the new session', () => {
+    frames(8_000, 9_900, [9_800])
+    c.onNearMiss(miss(10_000))
+    c.clear()
+    expect(frames(10_000, 11_200, [])).toHaveLength(0)
+  })
+
   it('waits for the frames after the sound before deciding', () => {
     c.onNearMiss(miss(10_000))
     expect(frames(8_000, 10_500, [9_800])).toHaveLength(0)

@@ -23,6 +23,14 @@ export function priceTag(gross: number): string {
 
 const color = (rarity: number) => RARITY_COLORS[rarity] ?? UNKNOWN_RARITY
 
+// 100% só com um item: com outro possível, arredondar para 100 esconderia que ele existe
+const roundPct = (pct: number, count: number) => (count > 1 ? Math.min(99, Math.round(pct)) : Math.round(pct))
+
+/** A porcentagem escrita no painel, com o mesmo arredondamento do grid. `count`: quantos candidatos a lista tem. */
+export function pctLabel(pct: number, count: number): string {
+  return pct < 1 ? '<1%' : `${roundPct(pct, count)}%`
+}
+
 /** A lista de itens que a página mostra para a caixa, no grid e no painel: com o switch "usar preço" ligado e preço
  * lido, a das pools daquele preço (com a nota de outros mapas dela); senão, a de sempre. */
 export function shownList(b: BoxView, usePrice: boolean): { candidates: CandidateView[]; otherMaps: boolean } {
@@ -43,8 +51,7 @@ export function boxDisplay(b: BoxView, usePrice = false): BoxDisplay {
   const [hi, lo] = [Math.max(...rarities), Math.min(...rarities)]
   return {
     text: top.name,
-    // 100% só com um item: com outro possível, arredondar para 100 esconderia que ele existe
-    pct: candidates.length > 1 ? Math.min(99, Math.round(top.pct)) : Math.round(top.pct),
+    pct: roundPct(top.pct, candidates.length),
     count: candidates.length,
     color: color(top.rarity),
     edge: hi !== lo ? { high: color(hi), low: color(lo) } : null,

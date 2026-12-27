@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LiveEvents, pickupEvent, priceEvent } from './live-events'
+import { boxSnapshot, LIST_ITEMS, LiveEvents, pickupEvent, priceEvent } from './live-events'
+import { TrackedBox } from '../engine/session'
+import type { Item } from '../engine/data/dataset'
 
 const pickup = { kind: 'pickup' as const, t: 1000.4, soundId: 7, score: 0.93, hits: [] }
 
@@ -66,3 +68,72 @@ describe('priceEvent', () => {
     expect(e).toEqual({ type: 'price', t: 1794164123419, box: { col: 0, row: 4, w: 2, h: 2, label: 'Uncommon Mystery Cargo' }, gross: 270000, charged: 216000 })
   })
 })
+
+describe('session log (recording 2026-12-26-002258: a box kept a sound from before the recording)', () => {
+  const item = (name: string) => ({ name }) as Item
+  const names = (id: number) => ({ 1: 'Item_Misc_Big_Blunt_Up', 2: 'Item_Container_Big_Metal_Up' })[id] ?? String(id)
+  const box = () => {
+    const b = new TrackedBox(6, 1, 1, 2, false, { label: 'Mystery Cargo' })
+    b.addHits([{ soundId: 1, score: 0.86 }])
+    b.addHits([{ soundId: 1, score: 0.88 }, { soundId: 2, score: 0.84 }])
+    b.ranking = { candidates: [{ item: item('Blowtorch'), pct: 66.66 }, { item: item('Portable Fuel Canister'), pct: 33.34 }], otherMaps: false }
+    return b
+  }
+
+  it('a box carries every sound heard in it, how many times, and the list they give', () => {
+    expect(boxSnapshot(box(), names, String)).toEqual({
+      col: 6,
+      row: 1,
+      w: 1,
+      h: 2,
+      label: 'Mystery Cargo',
+      picks: 2,
+      sounds: [
+        { sound: 'Item_Misc_Big_Blunt_Up', score: 0.87, n: 2 },
+        { sound: 'Item_Container_Big_Metal_Up', score: 0.84, n: 1 },
+      ],
+      candidates: [
+        { name: 'Blowtorch', pct: 66.7 },
+        { name: 'Portable Fuel Canister', pct: 33.3 },
+      ],
+    })
+  })
+
+  it('the price, the priced list and the revealed item when the box has them', () => {
+    const b = box()
+    b.price = { gross: 70000, charged: null } as TrackedBox['price']
+    b.pricedRanking = { candidates: [{ item: item('Blowtorch'), pct: 100 }], otherMaps: false }
+    b.revealedItem = 42
+    expect(boxSnapshot(b, names, (id) => `item ${id}`)).toMatchObject({
+      price: { gross: 70000, charged: null },
+      priced: [{ name: 'Blowtorch', pct: 100 }],
+      revealed: 'item 42',
+    })
+  })
+
+  it('a long list is cut to the first items', () => {
+    const b = box()
+    b.ranking = { candidates: Array.from({ length: 9 }, (_, i) => ({ item: item(`I${i}`), pct: 100 / 9 })), otherMaps: true }
+    const snap = boxSnapshot(b, names, String)
+    expect(snap.candidates).toHaveLength(LIST_ITEMS)
+    expect(snap.otherMaps).toBe(true)
+  })
+
+  it('a pickup records every sound that entered it, and the box picks and list after it', () => {
+    const b = box()
+    const ev = { kind: 'pickup' as const, t: 10, soundId: 1, score: 0.88, hits: [{ soundId: 1, score: 0.88 }, { soundId: 2, score: 0.84 }] }
+    expect(pickupEvent({ kind: 'assigned', uid: b.uid, event: ev }, 'Item_Misc_Big_Blunt_Up', b, 0, names)).toMatchObject({
+      hits: [
+        { sound: 'Item_Misc_Big_Blunt_Up', score: 0.88 },
+        { sound: 'Item_Container_Big_Metal_Up', score: 0.84 },
+      ],
+      picks: 2,
+      candidates: [
+        { name: 'Blowtorch', pct: 66.7 },
+        { name: 'Portable Fuel Canister', pct: 33.3 },
+      ],
+      box: { col: 6, row: 1, w: 1, h: 2, label: 'Mystery Cargo' },
+    })
+  })
+})
+

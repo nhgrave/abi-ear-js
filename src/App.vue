@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import AppFooter from './components/AppFooter.vue'
 import BoxDetails from './components/BoxDetails.vue'
 import Indicators from './components/Indicators.vue'
+import PickupStatus from './components/PickupStatus.vue'
 import PriceBar from './components/PriceBar.vue'
 import ProfileSelect from './components/ProfileSelect.vue'
 import SetupGuide from './components/SetupGuide.vue'
@@ -62,6 +63,13 @@ function start() {
   if (s.example) leaveExample()
   rt.start()
 }
+// o que o "Limpar" apagaria: as caixas, a última pegada ou o exemplo
+const canClear = computed(() => s.example || s.view.boxes.length > 0 || s.lastPickup !== null)
+function clear() {
+  if (s.example) return leaveExample()
+  rt.clear()
+  selected.value = null
+}
 const helpLines = ['help.pick', 'help.category', 'help.color', 'help.icon', 'help.revealed', 'help.price', 'help.badge', 'help.dashed'] as const
 // "Utilizar preço para avaliar": sempre começa desligado e não é salvo
 const usePrice = ref(false)
@@ -81,7 +89,7 @@ onMounted(async () => {
     <header class="top">
       <div class="brand">
         <h1>{{ t('title', locale) }}</h1>
-        <p class="tagline">{{ t('tagline', locale) }}</p>
+        <p v-if="!s.sharing" class="tagline">{{ t('tagline', locale) }}</p>
       </div>
       <div class="controls">
         <Indicators :health="s.health" :locale="locale" />
@@ -89,7 +97,7 @@ onMounted(async () => {
         <button v-if="!s.sharing" class="primary" :disabled="!s.ready || s.starting" @click="start">{{ t('start', locale) }}</button>
         <button v-else @click="rt.stop">{{ t('stop', locale) }}</button>
         <button v-if="!s.sharing && !s.example" :disabled="!s.ready" @click="openExample()">{{ t('example.open', locale) }}</button>
-        <button @click="s.example ? leaveExample() : (rt.clear(), (selected = null))">{{ t('clear', locale) }}</button>
+        <button :disabled="!canClear" @click="clear">{{ t('clear', locale) }}</button>
         <select class="lang" :value="locale" :aria-label="t('language', locale)" @change="setLocale(($event.target as HTMLSelectElement).value as Locale)">
           <option value="pt">PT</option>
           <option value="en">EN</option>
@@ -97,9 +105,11 @@ onMounted(async () => {
       </div>
     </header>
 
-    <ul v-if="s.problems.length" class="problems">
-      <li v-for="p in s.problems" :key="p">{{ t(p, locale) }}</li>
-    </ul>
+    <div v-if="s.problems.length" role="alert">
+      <ul class="problems">
+        <li v-for="p in s.problems" :key="p">{{ t(p, locale) }}</li>
+      </ul>
+    </div>
 
     <div v-if="s.example" class="example">
       <span>{{ t('example.banner', locale) }}</span>
@@ -110,11 +120,12 @@ onMounted(async () => {
 
     <main class="main">
       <div class="gridcol">
+        <PickupStatus :last-pickup="s.lastPickup" :health="s.health" :locale="locale" />
         <PriceBar v-if="s.view.boxes.length" v-model="usePrice" :priced="pricedCount" :total="s.view.boxes.length" :locale="locale" />
-        <VendorGrid :view="s.view" :selected="selected" :use-price="usePrice" @select="(uid) => (selected = uid)" />
+        <VendorGrid :view="s.view" :selected="selected" :locale="locale" :use-price="usePrice" @select="(uid) => (selected = uid)" />
       </div>
       <BoxDetails v-if="selectedBox" :box="selectedBox" :locale="locale" :use-price="usePrice" />
-      <aside v-else-if="s.view.boxes.length" class="help">
+      <aside v-else-if="s.view.boxes.length" class="panel help">
         <h2>{{ t('help.title', locale) }}</h2>
         <ul>
           <li v-for="k in helpLines" :key="k">{{ t(k, locale) }}</li>
@@ -123,44 +134,55 @@ onMounted(async () => {
     </main>
 
     <component :is="DevRecorder" v-if="DevRecorder" :sharing="s.sharing" :get-stream="rt.stream" :subscribe="rt.onEvent" />
-    <AppFooter :last-pickup="s.lastPickup" :version="s.dataVersion" :synced-at="s.syncedAt" :resolution="s.resolution" :locale="locale" />
+    <AppFooter :version="s.dataVersion" :synced-at="s.syncedAt" :resolution="s.resolution" :locale="locale" />
   </div>
 </template>
 
 <style>
 :root {
   --bg: #0f1115; --panel: #171a21; --text: #e6e8ec; --muted: #9aa1ad; --line: #2a2f3a; --accent: #e3893b;
-  --green: #4caf6a; --yellow: #d9b33b; --red: #d9534f; --gray: #5b6270;
-  --box: #20242d; --box-line: #3a404c; --band: rgba(227, 137, 59, 0.08);
+  --green: #4caf6a; --yellow: #d9b33b; --red: #d9534f; --gray: #6b7280;
+  --box: #20242d; --box-line: #6b7280; --band: rgba(227, 137, 59, 0.08);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-button { font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button, select { font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+button { padding: 6px 12px; }
+select { padding: 4px 8px; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #1a1208; font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: default; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 
 <style scoped>
-.page { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.page { max-width: 1280px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .top { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
 h1 { margin: 0; font-size: 22px; }
 .tagline { margin: 2px 0 0; color: var(--muted); font-size: 14px; max-width: 46ch; }
 .controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.lang { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px; font: inherit; }
 .example {
   display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
   padding: 8px 12px 8px 16px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid var(--accent);
   border-radius: 8px; font-size: 14px;
 }
 .problems { margin: 0; padding: 10px 16px 10px 32px; background: #3a1f1f; border: 1px solid var(--red); border-radius: 8px; }
-/* grid do tamanho do jogo em 1080p (células de 64 px) quando cabe; o painel fica com o resto */
-.main { display: grid; grid-template-columns: minmax(0, 578px) minmax(0, 1fr); gap: 16px; align-items: start; }
+/* grid pelo menos do tamanho do jogo em 1080p (células de 64 px) quando cabe, até 80 px; o painel fica com o resto */
+.main { display: grid; grid-template-columns: minmax(0, clamp(578px, 50%, 722px)) minmax(280px, 1fr); gap: 16px; align-items: start; }
 .gridcol { min-width: 0; }
 .gridcol:has(.bar) :deep(.scroller) { border-top-left-radius: 0; border-top-right-radius: 0; }
-.help { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; color: var(--muted); font-size: 13px; }
+.help { color: var(--muted); font-size: 13px; }
 .help h2 { font-size: 16px; margin: 0 0 6px; color: var(--text); }
 .help ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .help li:first-child { color: var(--text); }
-@media (max-width: 760px) { .main { grid-template-columns: minmax(0, 1fr); } }
+/* janela estreita: uma coluna, com os candidatos presos embaixo. Flex e não grid: no grid o sticky fica preso à
+   própria linha e não acompanha a rolagem */
+@media (max-width: 760px) {
+  .main { display: flex; flex-direction: column; align-items: stretch; }
+  .main > .details { position: sticky; bottom: 0; z-index: 2; max-height: 40vh; overflow-y: auto; box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.5); }
+  /* o grid encolhe para caber junto com os candidatos */
+  .main:has(> .details) :deep(.scroller) { max-height: 55vh; }
+}
 </style>

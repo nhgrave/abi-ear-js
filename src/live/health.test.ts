@@ -43,4 +43,11 @@ describe('indicator health', () => {
     expect(vendorHealth({ lastSeen: null, now, sharingSinceMs: now - 5000 }).level).toBe('gray')
     expect(vendorHealth({ lastSeen: now - 5000, now, sharingSinceMs: now - 60_000 }).level).toBe('gray')
   })
+
+  it('vendor indicator says when an image filter is being compensated, and warns when the vendor is not seen with it', () => {
+    expect(vendorHealth({ lastSeen: now - 500, now, sharingSinceMs: now - 60_000, lastLeveledMs: now - 100 })).toEqual({ level: 'green', reason: 'vendor.okFiltered' })
+    expect(vendorHealth({ lastSeen: null, now, sharingSinceMs: now - 60_000, lastLeveledMs: now - 1000 })).toEqual({ level: 'yellow', reason: 'vendor.filter' })
+    // o filtro de um tempo atrás não vale mais
+    expect(vendorHealth({ lastSeen: now - 500, now, sharingSinceMs: now - 60_000, lastLeveledMs: now - 60_000 }).reason).toBe('vendor.ok')
+  })
 })

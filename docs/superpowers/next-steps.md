@@ -3,9 +3,6 @@
 Atualizado em 29/11/2026, na publicação da v0.3 (preço do tooltip, áudio com ruído; site
 https://nhgrave.github.io/abi-ear-js/). Lista viva: risque o que for feito e acrescente o que surgir.
 
-Só a versão web segue: o app desktop (abi-ear) não recebe mais manutenção (decisão de 06/11), e as gravações são
-feitas sem ele aberto.
-
 ## 1. Testes de campo do autor (v0.2 publicada)
 
 - [ ] Abrir o site e conferir: seletor com "Automático (pelos rótulos)" como padrão, linha "Categoria" no painel da
@@ -23,10 +20,10 @@ Para validar os modelos que saíram de uma só gravação (2026-11-02-185459) e 
 - Sem modelo nenhum: Medical Supplies, Rare Medical Supplies, Rare Collectibles, Uncommon Military Items.
 - Larguras sem modelo: Uncommon Mystery Cargo de 3 de largura, e outras que aparecerem (Collectibles de 2, Rare Mystery
   Cargo de 1...). Rare Mystery Cargo de 3 de largura: feito com a 2026-11-14-002830 (inglês).
-- Como: gravar só com a página (sem o app desktop), pegar caixas de várias categorias, depois reconstruir os modelos
+- Como: gravar com a página, pegar caixas de várias categorias, depois reconstruir os modelos
   com todas as gravações e rodar o replay deixando cada gravação de fora (comandos no README, seção
   Desenvolvimento, e no adendo da spec `specs/2026-11-02-v0.2-labels-design.md`). Critério: zero categorias erradas.
-- [x] Gabarito sem o app desktop: `labels-truth.json` na pasta da gravação, com as caixas de alguns quadros
+- [x] Gabarito da própria gravação: `labels-truth.json` na pasta da gravação, com as caixas de alguns quadros
   conferidas a olho (nome da categoria em inglês). O construtor de modelos lê de lá (v0.2.4, gravação 114326).
 - Atualizar o README ("Limitações da v0.2") com a lista real de categorias sem modelo.
 
@@ -53,8 +50,8 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
 
 ## 5. Calibração e backlog
 
-- v0.2.2 (publicada em 2026-11-06), medido no replay das 5 gravações com log do app (232 pegadas com
-  categoria): pegadas na caixa do app 174 → 184, sem caixa 15 → 4, categoria certa 203 → 230, errada 1 → 0.
+- v0.2.2 (publicada em 2026-11-06), medido no replay das 5 gravações em inglês de 02–03/11 (232 pegadas com
+  categoria): pegadas na caixa certa 174 → 184, sem caixa 15 → 4, categoria certa 203 → 230, errada 1 → 0.
   - [x] Compra entre caixas do mesmo tamanho: o alinhamento usa os rótulos lidos no quadro (só como dica).
   - [x] Caixa levantada (célula vermelha lida como caixa menor dentro dela) e caixas juntadas sob o tooltip: viram
     células incertas e a caixa guardada fica (`session.withoutSuspects`); a forma que dura 8 s passa a valer.
@@ -76,14 +73,10 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   - [ ] Caixa fantasma quando o canto do quadro da dica "R Girar" cai no alto de uma célula vermelha do arrasto
     (gravação 192442, 19:26:38: virou uma 1x1 sem categoria que ficou no grid). Estreitar a busca do rótulo para o
     começo da linha resolve, mas derruba caixas de rótulo cortado no topo em dois quadros de referência.
-  - [ ] O tooltip com a seta do cursor sobre a cantoneira de cima não é achado (`findOverlays`): o contorno da seta
+  - [x] O tooltip com a seta do cursor sobre a cantoneira de cima não é achado (`findOverlays`): o contorno da seta
     corta a cantoneira. Juntar as falhas da máscara inteira cria cantos falsos no texto; precisa de outra regra.
-  - "Sem som" no replay (38 pegadas do app): nas gravações do protótipo (02/11) o relógio do áudio tem desvio de
-    ~550 ms em relação ao log do app, e há pegadas registradas duas vezes; na 220143 (gravador novo) são 0. Não é
-    falha do ouvido.
-  - Janela da atribuição (`attribution.WINDOW_MS`, 150–400 ms antes do som) testada no replay com
-    `ABI_REPLAY_WINDOW`: 50–300 ms concorda mais com o app nas gravações do protótipo (191 contra 184), mas piora na
-    220143, a única com relógio confiável (35 contra 37, 1 errada). Fica a atual; reavaliar só com gravações novas.
+    Feito em 24/12: sem o canto de cima à esquerda, o retângulo sai dos outros três alinhados (os mais perto
+    primeiro). Na 2026-11-14-015044, de 3 para 11 tooltips achados em 4 s.
   - Grid: varredura de 30,5 para 21,3 ms por quadro (mesmo resultado).
   - [x] Worker de visão lê só a metade direita da tela: cópia do quadro de 12 para 6,7 ms.
   - [x] Imagem do item só com um candidato; candidatos de raridades diferentes deixam a caixa cortada na diagonal
@@ -93,7 +86,6 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     separa esses: Gungnir, Metal Heart, EEG, Phaethon's Clock e Real Matrix estão todos no pool de 70.000 da Mystery
     Cargo.
 
-- Atribuição no pega e devolve rápido: na gravação 185459 ainda saem 6 caixas erradas (critério da v0.1).
 - [x] Área vermelha da caixa levantada (quando o jogador pega) como confirmação da pegada: um som entre 0,5 e 0,7
   vira pegada se a caixa sob o cursor piscar vermelha perto dele e não estiver vermelha o tempo todo
   (`vision/lifted.ts`, `Controller.confirmLifted`). O vermelho aparece de 0 a 290 ms antes do instante do som, por
@@ -177,8 +169,9 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
     mesmo lugar e tamanho com outro rótulo lido conta como conflito, e com a reorganização pendente a leitura com algo
     coberto e ainda com caixa fora do lugar espera, por no máximo 3 s (`session.ts`, testes em `reflow.test.ts`).
   - [ ] Collectibles de 2 de largura (en) não tem modelo de rótulo: a (2,1) 2x1 da 015044 fica sem categoria.
-  - [ ] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
+  - [x] Tooltip largo encostado na borda direita da tela (borda esquerda em x≈1687–1696 em 1080p) não é achado pelo
     `findOverlays`: a coluna do canto direito fica apagada e a regra de tooltip cortado (`TOOLTIP_W`) não vale.
+    Feito em 24/12: os dois cantos da esquerda e a borda da imagem (015044, 04:51:54: [1690,361,1920,448]).
   - [ ] Com mais de um perfil em uso, um perfil sem pool naquele preço entra com todas as pools da categoria
     (`profilePriors`): no automático do Field Merchant (perfis 4, 5 e 10) o preço quase não reduz a lista.
 
@@ -198,9 +191,11 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   de cantos coloridos. Só com categoria lida na de cima: com a caixa cortada pelo alto da tela, os pedaços de baixo
   viravam uma caixa falsa. Passar à visão as caixas que a sessão conhece não bastava: a compra reorganiza e revela no
   mesmo instante, e a sessão já guardava a caixa em pedaços. Replay: Mutant Heart identificado na 190317.
-- [ ] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
+- [x] 190317, 22:03:42–48: quatro pegadas com som de vidro ficaram sem caixa ao vivo ("no-box"), logo depois de
   uma compra com revelação; no replay elas vão para caixas 2x3 Uncommon Mystery Cargo, e o gravador não perdeu
   quadros. Provável diferença de quais quadros o ao vivo analisou durante a reorganização.
+  Em 24/12 o replay pulando 35% dos quadros ao acaso (`ABI_REPLAY_DROP`, 3 sementes) também põe as quatro em caixas:
+  o ao vivo de então era a 0.3.1, sem o contorno das reveladas nem a rolagem pela categoria da 0.3.3.
 - [x] Grid lido com a célula em dobro (gravação 2026-11-29-211510, Field Merchant, en): o estoque era quase todo de
   caixas de 2 de largura em colunas pares, e dentro de uma caixa não há linha de célula, então quase todo vão entre
   linhas mede 2 células. Quando a busca com a célula conhecida falha (tooltip, arrasto), a busca na tela toda escolhe
@@ -214,7 +209,7 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   quadros saíam em dobro, agora 0); e a sessão com caixas só troca de célula depois de 2 s de leituras seguidas (sem
   caixas, troca na hora: na 2026-11-02-160053 a primeira leitura teve meia célula e nenhuma caixa). A célula em dobro
   não era o que derrubava o replay da 211510: ver o item da rolagem abaixo.
-- [ ] Rolagem confundida num estoque repetitivo (replay da 2026-11-29-211510): `estimateRowShift` mede a rolagem só
+- [x] Rolagem confundida num estoque repetitivo (replay da 2026-11-29-211510): `estimateRowShift` mede a rolagem só
   pelo formato e posição das caixas; com fileiras e fileiras de 2x2 iguais, rolar 0 ou 2 linhas explica quase as
   mesmas caixas, e o replay ancorou errado já na rolagem do começo (13 pegadas na caixa errada, 15 sem caixa; o ao
   vivo acertou as 29, por ter analisado outros quadros). Ideia: casar também os rótulos lidos (a categoria) no
@@ -222,14 +217,23 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   Em 20/12 `estimateRowShift` passou a casar a categoria lida (uma caixa só casa com outra da mesma categoria ou sem
   categoria lida), o que resolveu a 2026-11-29-190317 (colunas de 2x3 a cada 3 linhas). Falta medir a 211510, que
   não está nas rodadas.
+  Medida em 24/12: ainda errada (4 iguais ao ao vivo, 13 na caixa errada, 15 sem caixa). Às 00:15:13.8 um tooltip
+  cobria 27 células e só 2 caixas de antes caíam fora dele; as duas casavam com a rolagem certa, mas a fração de 40%
+  era contada contra todas as 9, e a sessão punha a vista abaixo de tudo. Agora a fração conta só as caixas que,
+  deslocadas, caem inteiras na tela e fora das células cobertas: as 33 pegadas na caixa do ao vivo (linhas com -1
+  constante), 174 preços, Graphics Card identificado. A mesma correção desfez o pulo de +8 linhas na 190317 que os
+  tooltips novos tinham trazido.
 - [x] Caixas reveladas pelo contorno claro (20/12, gravação 2026-12-20-190538): dentro da revelada o jogo desenha as
   divisórias fracas de cada célula e em volta um contorno claro; a imagem do item apaga parte das de dentro e a caixa
   saía em pedaços incertos. `outlinedRevealed`/`joinOutlined` acham a caixa pelo contorno. Ganhos: Sound-Muffling
   Cotton (190538), Car Battery (214632), Mutant Heart Sample 1 min antes (190317); sem mudança nas outras 11.
-- [ ] Caixas reveladas que o ícone não identifica: o Hydraulic Expander (190538) bate 0,47 com folga de 0,24 (o
+- [x] Caixas reveladas que o ícone não identifica: o Hydraulic Expander (190538) bate 0,47 com folga de 0,24 (o
   ícone da base tem 43x64 e é outra imagem; não há ícone maior no abi-assets) e o Gold Cube 1x1 (214632) bate 0,58
   com folga de 0,06 (o rótulo cobre a imagem; outros itens dourados ficam perto). Ideia: aceitar nota menor quando a
   folga é grande, medindo falsos positivos nas rodadas.
+  Feito em 24/12: a cor do fundo dá a raridade (dourado 5, roxo 4, `rarityOf`) e só os itens dela entram; nota a
+  partir de 0,4 vale com folga de 0,2 sobre todos os itens do tamanho (o Expander bate 0,44–0,48 contra ~0,21; nas
+  reveladas só de qualidade o melhor fica em até 0,28). O Gold Cube continua de fora (Gold Phone a 0,52).
 - [x] `scripts/sync-tracker.mjs` quebrou (29/11): a página do abi-tracker não baixa mais `data/items/index.json` e
   `data/merchant/audio.json` direto; os endereços agora estão nos atributos `data-item-index-url` e
   `data-merchant-audio-url`, e o carregador da página ainda os lê. Corrigido em 03/12. A base 1.0.0.151.24 é igual à
@@ -239,11 +243,43 @@ Purchase ativa; caixa lida errada no arrasto ou sob tooltip volta com a categori
   dos 242 pools), o Double-Neck Lute fora de um pool da Mystery Cargo de 70.000, e os perfis sem mapa 6 e 9 (com 68
   pools) fora da base. Itens, tamanhos, sons, categorias, preços das caixas e imagens não mudaram.
 
+## 5b. Rodadas de 24/12 (16 gravações, `r00` a `r09`)
+
+- Tooltips: com a seta sobre o canto de cima à esquerda (o caso comum: o tooltip nasce na ponta da seta) ele não era
+  achado; agora sai dos outros cantos. Preços gravados nas 16 gravações de 425 para ~2.500, nenhum fora das pools;
+  atribuição e categorias iguais.
+- O nome no alto do tooltip vota na categoria da caixa sob o cursor parado quando ela não tem (a caixa coberta pelo
+  tooltip fica incerta e sem leitura do rótulo). Deu o Gold Cube na 214632 (com a categoria, o Gold Phone sai).
+- Reveladas: raridade pela cor do fundo; nota menor com folga grande (Hydraulic Expander).
+- Página: pegada e avisos acima do grid, painel fixo embaixo em janela estreita, texto do grid que cresce, contraste e
+  foco; captura que não religa ao parar durante o começo; erros seguidos da visão param com aviso.
+- Replay: `ABI_REPLAY_DROP` (página ocupada), `probe.sh revealed`, linhas com diferença constante contam como iguais.
+
 ## 6. Como trabalhar
 
 - Delegar a outros agentes (Codex, Antigravity) só funciona numa sessão aberta pelo Houston: confira
   `echo $HOUSTON_SESSION`. A sessão de 02–03/11 rodava como job em segundo plano do Claude Code, sem isso.
 - Cada merge na `master` publica o site. Publicar cedo e calibrar em versões seguintes, com os riscos no README.
-- Referências locais: gravações em `C:\Users\<usuário>\abi-ear-spike\2026-11-02-1433\`; o log do app desktop das
-  gravações até 03/11 fica em `C:\Users\<usuário>\AppData\Roaming\abi-ear\abi-ear.log`. Os fixtures de teste
-  (`tests/fixtures/`) foram exportados uma vez de `abi-ear/tools/export_golden.py` e não mudam mais.
+- Referências locais: gravações em `C:\Users\<usuário>\abi-ear-spike\2026-11-02-1433\`. Os fixtures de teste
+  (`tests/fixtures/`) não mudam mais.
+
+## 5c. Filtros de imagem (NVIDIA) — 24/12
+
+Um usuário com filtros da NVIDIA ficou com a lista vazia. Feito: aba Purchase reconhecida pelo contraste entre as duas
+metades da barra (com reserva pelas categorias lidas), calibração dos níveis de cinza pelo grid do vendedor e aviso no
+indicador "Vendedor". Medido com filtros simulados (`ABI_REPLAY_FILTER`, `filters.probe.test.ts`): com brilho +40 o
+código anterior não atribuía nenhuma pegada nem preço; agora fica perto do resultado sem filtro. Sem filtro as 17
+gravações ficaram idênticas.
+
+Primeira gravação real com filtro (Vibrance da NVIDIA, 2026-12-26-222412): o fundo das caixas foi de 16 para ~150 e o
+vendedor só era achado depois de 15 s; desde 27/12 a curva é medida no próprio quadro antes de achar o vendedor e ele
+é achado no primeiro quadro (6 pegadas a mais no início).
+
+Em aberto:
+- Testar outros filtros reais (só o Vibrance foi gravado).
+- Revelação só de qualidade (fundo dourado, baú comum, sem imagem do item) identificada como item: Gold Cup na 1x2
+  Mystery Cargo às 01:27:27 da 222412, com o filtro realçando as cores. Exigir que a imagem não seja o baú comum.
+- Preto e branco com contraste perde preços (175722: 166 contra 221) e o preset "noite" perde tooltips: o nível do
+  texto no tooltip podia ser medido no próprio tooltip.
+- Vinheta forte ainda perde ~10% das caixas (a curva é global; precisaria de níveis por região).
+- Raridade e caixa levantada ainda dependem de cor: em preto e branco a raridade vira null (compara com todos os itens).

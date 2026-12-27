@@ -14,8 +14,8 @@ function parse(dir) {
     }
     const log = join(dir, f.replace(/\.txt$/, '.log'))
     out.set(f.slice(0, -4), {
-      attribution: json(/^\d+ pegadas do app.*\n(\{.*\})$/m),
-      categories: json(/^categorias \(\d+ pegadas do log com categoria\): (\{.*\})$/m),
+      // gravação sem events.jsonl: a caixa (ou o motivo) de cada pegada, comparada com a rodada anterior
+      heard: [...text.matchAll(/^(\d{4}-\d\d-\d\dT[\d:.]+Z) (\(.*?\) \d+x\d+ .*?|\? \(.*?\)), nota/gm)].map((m) => `${m[1]} ${m[2]}`),
       live: json(/^ao vivo \(\d+ pegadas no events\.jsonl\): (\{.*\})$/m),
       prices: (() => {
         const m = text.match(/^preços: (\d+) gravados em (\d+) caixas, (\d+) fora das pools, de (\d+) tooltips lidos \(leitura do preço: p95 ([\d.-]+) ms por varredura\)$/m)
@@ -23,6 +23,7 @@ function parse(dir) {
       })(),
       revealed: (text.match(/^caixas reveladas identificadas: (\d+)\n((?:  .*\n?)*)/m) ?? [])
         .slice(1),
+      leveled: Number(text.match(/^quadros com a curva dos níveis: (\d+)$/m)?.[1] ?? 0),
       failed: existsSync(log) && /FAIL|Error:/.test(readFileSync(log, 'utf8')),
     })
   }
@@ -43,26 +44,30 @@ if (!dir) {
 }
 const now = parse(dir)
 const base = baseDir ? parse(baseDir) : new Map()
-const A = ['concorda', 'errada', '? (no-box)', '? (moving)', '? (no-cursor)', '? (no-frame)', 'sem som']
-const C = ['coberta', 'errada', 'sem categoria', 'sem caixa']
 const L = ['igual', 'diferente', 'categoria diferente', 'só ao vivo', 'só no replay']
 const P = ['gravados', 'caixas', 'fora das pools', 'tooltips']
-const total = { attribution: {}, categories: {} }
 console.log(`rodada ${basename(dir)}${baseDir ? ` comparada com ${basename(baseDir)}` : ''}`)
 for (const [name, r] of now) {
   const b = base.get(name)
   console.log(`\n${name}${r.failed ? '  ** FALHOU: veja o .log **' : ''}`)
-  if (r.attribution) console.log(`  atribuição (contra o app desktop): ${fmt(r.attribution, A)}${delta(r.attribution, b?.attribution, A)}`)
-  if (r.categories && Object.values(r.categories).some((v) => v > 0)) console.log(`  categorias (contra o app desktop): ${fmt(r.categories, C)}${delta(r.categories, b?.categories, C)}`)
-  if (r.live) console.log(`  contra o ao vivo: ${fmt(r.live, L)}${delta(r.live, b?.live, L)}`)
+  if (!r.live && r.heard.length) {
+    const kinds = new Map()
+    for (const h of r.heard) {
+      const k = h.includes(' ? (') ? h.slice(h.indexOf('? (')) : 'na caixa'
+      kinds.set(k, (kinds.get(k) ?? 0) + 1)
+    }
+    const changed = b?.heard.length ? r.heard.filter((h) => !b.heard.includes(h)).length + Math.max(0, b.heard.length - r.heard.length) : null
+    console.log(`  pegadas (sem events.jsonl): ${[...kinds].map(([k, v]) => `${k} ${v}`).join(', ')}${changed === null ? '' : changed ? `  [${changed} diferentes da rodada anterior]` : '  [igual]'}`)
+  }
+  if (r.live) {
+    const shifted = Object.keys(r.live).find((k) => k.startsWith('igual com a linha'))
+    console.log(`  contra o ao vivo: ${fmt(r.live, L)}${shifted ? ` (${shifted}: ${r.live[shifted]})` : ''}${delta(r.live, b?.live, L)}`)
+  }
   if (r.prices) console.log(`  preços: ${fmt(r.prices, P)} (leitura do preço: p95 ${r.prices.p95} ms)${delta(r.prices, b?.prices, P)}`)
   if (r.revealed.length && Number(r.revealed[0]) > 0) {
     const items = r.revealed[1].trim().split('\n').map((l) => l.replace(/^.*: /, ''))
     const count = new Map(); for (const it of items) count.set(it, (count.get(it) ?? 0) + 1)
     console.log(`  caixas reveladas identificadas: ${r.revealed[0]} (${[...count].map(([k, v]) => `${k} x${v}`).join(', ')})`)
   }
-  for (const [k, keys] of [['attribution', A], ['categories', C]]) for (const key of keys) if (r[k]?.[key] !== undefined) total[k][key] = (total[k][key] ?? 0) + r[k][key]
-}
-if (Object.keys(total.attribution).length) {
-  console.log(`\ntotal das gravações com log do app: atribuição ${fmt(total.attribution, A)}; categorias ${fmt(total.categories, C)}`)
+  if (r.leveled || b?.leveled) console.log(`  quadros com a curva dos níveis (filtro de imagem): ${r.leveled}${b ? ` (antes ${b.leveled})` : ''}`)
 }

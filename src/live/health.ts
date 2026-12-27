@@ -12,6 +12,7 @@ const BLACK_MEAN = 8 // média de cinza abaixo disto: quadro preto (tela cheia e
 const BLACK_WINDOW_MS = 2000
 const VENDOR_FRESH_MS = 1500 // o mesmo MAX_LAYOUT_AGE do controller
 const WRONG_SCREEN_MS = 30_000
+const FILTER_FRESH_MS = 5000 // a curva dos níveis foi usada há até isto: há um filtro de imagem
 const ARROW_FRESH_MS = 2000
 
 function median(xs: number[]): number {
@@ -39,8 +40,12 @@ export function screenHealth(s: { sharing: boolean; lastFrameMs: number | null; 
   return { level: 'green', reason: 'screen.ok' }
 }
 
-export function vendorHealth(s: { lastSeen: number | null; now: number; sharingSinceMs: number | null }): Health {
-  if (s.lastSeen !== null && s.now - s.lastSeen <= VENDOR_FRESH_MS) return { level: 'green', reason: 'vendor.ok' }
+/** `lastLeveledMs`: último quadro corrigido pela curva dos níveis (um filtro de imagem medido no grid). */
+export function vendorHealth(s: { lastSeen: number | null; now: number; sharingSinceMs: number | null; lastLeveledMs?: number | null }): Health {
+  const filtered = s.lastLeveledMs != null && s.now - s.lastLeveledMs <= FILTER_FRESH_MS
+  if (s.lastSeen !== null && s.now - s.lastSeen <= VENDOR_FRESH_MS) return { level: 'green', reason: filtered ? 'vendor.okFiltered' : 'vendor.ok' }
+  // com filtro e sem vendedor: o filtro pode ser forte demais (pretos ou cores perdidos)
+  if (filtered) return { level: 'yellow', reason: 'vendor.filter' }
   if (s.lastSeen === null && s.sharingSinceMs !== null && s.now - s.sharingSinceMs > WRONG_SCREEN_MS) {
     return { level: 'yellow', reason: 'vendor.wrongScreen' }
   }

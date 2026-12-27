@@ -34,6 +34,7 @@ export const MULTIPLE_SHARE = 0.75 // candidato maior que explica esta fração 
 
 type Mask = Uint8Array
 type Span = [number, number] // [início, fim) já resolvido
+const medianHist = new Uint32Array(256) // reaproveitado por median (zerado a cada chamada)
 
 // ---------------------------------------------------------------------------------------------------------
 // semântica do Python/numpy
@@ -77,7 +78,7 @@ function npMean(a: number[]): number {
 
 /** np.median de um recorte de uint8, pelo histograma. */
 function median(gray: Gray, rows: Span, cols: Span): number {
-  const hist = new Uint32Array(256)
+  const hist = medianHist.fill(0)
   const { w, data } = gray
   for (let y = rows[0]; y < rows[1]; y++) for (let i = y * w + cols[0], end = y * w + cols[1]; i < end; i++) hist[data[i]]++
   const n = (rows[1] - rows[0]) * (cols[1] - cols[0])
@@ -146,31 +147,30 @@ function colsWithAny(mask: Mask, w: number, rows: Span, cols: Span): number {
  * Feito por trechos acesos (as máscaras de linha são esparsas), com o mesmo resultado: num trecho máximo [s, e)
  * de uma linha de `len` pixels, a erosão acende i em [s + a, e + a - n] (sem o limite do lado em que o trecho
  * encosta na borda), e a dilatação acende [j - n + a + 1, j + a] para cada j da erosão. */
-function openRun(dst: Mask, s: number, e: number, n: number, len: number, at: (i: number) => number): void {
+function openRun(dst: Mask, s: number, e: number, n: number, len: number, base: number, stride: number): void {
   const a = n >> 1
   const eLo = s === 0 ? 0 : s + a
   const eHi = e === len ? len - 1 : Math.min(e - 1, e + a - n)
   if (eHi < Math.max(eLo, s)) return
   const lo = Math.max(0, Math.max(eLo, s) - n + a + 1)
   const hi = Math.min(len - 1, eHi + a)
-  for (let i = lo; i <= hi; i++) dst[at(i)] = 1
+  for (let i = lo; i <= hi; i++) dst[base + i * stride] = 1
 }
 
 export function openHorizontal(src: Mask, w: number, h: number, n: number): Mask {
   const dst = new Uint8Array(w * h)
   for (let y = 0; y < h; y++) {
     const row = y * w
-    const at = (i: number) => row + i
     let start = -1
     for (let x = 0; x < w; x++) {
       if (src[row + x]) {
         if (start < 0) start = x
       } else if (start >= 0) {
-        openRun(dst, start, x, n, w, at)
+        openRun(dst, start, x, n, w, row, 1)
         start = -1
       }
     }
-    if (start >= 0) openRun(dst, start, w, n, w, at)
+    if (start >= 0) openRun(dst, start, w, n, w, row, 1)
   }
   return dst
 }
@@ -185,12 +185,12 @@ export function openVertical(src: Mask, w: number, h: number, n: number): Mask {
       if (src[row + x]) {
         if (start[x] < 0) start[x] = y
       } else if (start[x] >= 0) {
-        openRun(dst, start[x], y, n, h, (i) => i * w + x)
+        openRun(dst, start[x], y, n, h, x, w)
         start[x] = -1
       }
     }
   }
-  for (let x = 0; x < w; x++) if (start[x] >= 0) openRun(dst, start[x], h, n, h, (i) => i * w + x)
+  for (let x = 0; x < w; x++) if (start[x] >= 0) openRun(dst, start[x], h, n, h, x, w)
   return dst
 }
 
@@ -452,12 +452,16 @@ export function findOverlays(gray: Gray, geom: GridGeometry): Rect[] {
   }
   const tl: [number, number][] = [] // (y, x) na ordem de np.nonzero, só os 100 primeiros
   const br: [number, number][] = []
+  const tr: [number, number][] = [] // os outros dois cantos: para o tooltip sem um dos de cima ou da direita
+  const bl: [number, number][] = []
   for (let y = 0; y < bh; y++) {
     for (let x = 0; x < bw; x++) {
       const i = y * bw + x
       if (!bright[i]) continue
       if (tl.length < 100 && y < bh - k && x < bw - k && !bright[i + k * bw + k] && run(x, y, 1, 0) && run(x, y, 0, 1)) tl.push([y, x])
       if (br.length < 100 && y >= k && x >= k && !bright[i - k * bw - k] && run(x, y, -1, 0) && run(x, y, 0, -1)) br.push([y, x])
+      if (tr.length < 100 && y < bh - k && x >= k && !bright[i + k * bw - k] && run(x, y, -1, 0) && run(x, y, 0, 1)) tr.push([y, x])
+      if (bl.length < 100 && y >= k && x < bw - k && !bright[i - k * bw + k] && run(x, y, 1, 0) && run(x, y, 0, -1)) bl.push([y, x])
     }
   }
 
@@ -510,6 +514,45 @@ export function findOverlays(gray: Gray, geom: GridGeometry): Rect[] {
     const rect: Rect = [x, y, Math.min(w, Math.trunc(x + TOOLTIP_W * pitch)), Math.min(h, Math.trunc(y + TOOLTIP_H * pitch))]
     if (!rects.some(([xa, ya, xb, yb]) => xa <= x && x <= xb && ya <= y && y <= yb) && dark(rect)) {
       rects.push(rect) // (fora das letras do próprio tooltip)
+    }
+  }
+  // um canto apagado: o retângulo pelos outros. Os cantos que sobram precisam se alinhar (mesma coluna, mesma linha)
+  const fits = (rw: number, rh: number) => 1.2 * pitch <= rw && rw <= TOOLTIP_MAX_W * pitch && 0.7 * pitch <= rh && rh <= TOOLTIP_MAX_H * pitch
+  const covered = (x: number, y: number) => rects.some(([xa, ya, xb, yb]) => xa <= x && x <= xb && ya <= y && y <= yb)
+  const ok = (rect: Rect) => fits(rect[2] - rect[0], rect[3] - rect[1]) && !covered(rect[0], rect[1]) && !covered(rect[2], rect[3]) && dark(rect)
+  // a seta do cursor sobre o canto de cima à esquerda (o contorno escuro dela corta a cantoneira, gravação
+  // 2026-11-14-015044): o de cima à direita e o de baixo à esquerda dão o lado de cima e o esquerdo. Os mais perto
+  // primeiro: um canto solto mais longe na mesma linha (o personagem atrás do painel) daria um retângulo largo demais
+  for (const [yb, xb] of br) {
+    if (covered(xb + sx0, yb + sy0)) continue
+    const tops = tr.filter(([y, x]) => Math.abs(x - xb) <= 1 && fits(pitch * 2, yb - y)).sort((a, b) => b[0] - a[0])
+    const lefts = bl.filter(([y, x]) => Math.abs(y - yb) <= 1 && fits(xb - x, pitch)).sort((a, b) => b[1] - a[1])
+    let found: Rect | null = null
+    for (const top of tops) {
+      for (const left of lefts) {
+        const rect: Rect = [left[1] + sx0, top[0] + sy0, xb + sx0, yb + sy0]
+        if (ok(rect)) {
+          found = rect
+          break
+        }
+      }
+      if (found) break
+    }
+    if (found) rects.push(found)
+  }
+  // tooltip largo encostado na borda direita da imagem (borda esquerda em x≈1690 em 1080p, além da largura típica
+  // TOOLTIP_W): sem os cantos da direita, os dois da esquerda e a borda da imagem
+  if (sx1 === w) {
+    for (const [ya, xa] of tl) {
+      if (covered(xa + sx0, ya + sy0) || tr.some(([y, x]) => Math.abs(y - ya) <= 1 && x > xa)) continue
+      const below = bl.filter(([y, x]) => Math.abs(x - xa) <= 1 && fits(pitch * 2, y - ya)).sort((a, b) => a[0] - b[0])
+      for (const [y] of below) {
+        const rect: Rect = [xa + sx0, ya + sy0, w, y + sy0]
+        if (ok(rect)) {
+          rects.push(rect)
+          break
+        }
+      }
     }
   }
   return rects

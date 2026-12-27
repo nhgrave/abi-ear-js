@@ -85,8 +85,8 @@ describe.skipIf(!hasFixtures('frames', 'live_vendor_backpack.json'))('with the v
 })
 
 describe('tooltip cut by the right edge of the screen', () => {
-  // perto da borda direita da tela o canto de baixo do tooltip fica cortado. (Com o contorno da seta do cursor
-  // cortando a cantoneira de cima ele não é achado; aí a sessão reconhece as caixas juntadas: withoutSuspects)
+  // perto da borda direita da tela o canto de baixo do tooltip fica cortado (com a seta do cursor sobre a cantoneira
+  // de cima, ver o describe abaixo)
   const geom: GridGeometry = { x0: 100, y0: 100, pitch: 64, cols: 9, rows: 6 }
   const frame = () => {
     const w = 760
@@ -103,6 +103,54 @@ describe('tooltip cut by the right edge of the screen', () => {
 
   it('is found from its top-left corner', () => {
     expect(findOverlays(frame(), geom)).toHaveLength(1)
+  })
+
+  it('a wide one, beyond the typical width, is found from its two left corners', () => {
+    // borda esquerda em x≈1690 em 1080p: a largura típica (TOOLTIP_W) não chega à borda da tela
+    const w = 820
+    const h = 600
+    const data = new Uint8Array(w * h).fill(20)
+    for (let y = 200; y < 292; y++) for (let x = 560; x < w; x++) data[y * w + x] = 3
+    for (let x = 560; x < w; x++) data[200 * w + x] = data[291 * w + x] = 150
+    for (let y = 200; y < 292; y++) data[y * w + 560] = 150
+    for (let y = 210; y < 230; y++) for (let x = 580; x < 640; x += 3) data[y * w + x] = 200
+    expect(findOverlays({ w, h, data }, geom)).toEqual([[560, 200, w, 291]])
+  })
+})
+
+describe('tooltip with the cursor arrow over its top-left corner', () => {
+  // gravação 2026-11-14-015044, 04:51:55: a seta do cursor, com o contorno escuro, apaga o canto de cima à esquerda
+  // do tooltip; os outros três cantos estão à mostra
+  const geom: GridGeometry = { x0: 100, y0: 100, pitch: 64, cols: 9, rows: 6 }
+  const frame = (hideCorner: boolean) => {
+    const w = 900
+    const h = 600
+    const data = new Uint8Array(w * h).fill(20)
+    for (let y = 200; y < 290; y++) for (let x = 400; x < 560; x++) data[y * w + x] = 3
+    for (let x = 400; x < 560; x++) data[200 * w + x] = data[289 * w + x] = 150
+    for (let y = 200; y < 290; y++) data[y * w + 400] = data[y * w + 559] = 150
+    for (let y = 212; y < 228; y++) for (let x = 420; x < 520; x += 3) data[y * w + x] = 200 // texto
+    if (hideCorner) for (let y = 195; y < 215; y++) for (let x = 395; x < 415; x++) data[y * w + x] = x - 395 + (y - 195) < 22 ? 0 : data[y * w + x]
+    return { w, h, data }
+  }
+
+  it('is found from the other three corners', () => {
+    expect(findOverlays(frame(false), geom)).toEqual([[400, 200, 559, 289]])
+    expect(findOverlays(frame(true), geom)).toEqual([[400, 200, 559, 289]])
+  })
+
+  it('takes the nearest bottom-left corner, not a stray one further left on the same row', () => {
+    // gravação 2026-12-20-190538: um canto do personagem atrás do painel, na linha de baixo do tooltip
+    const f = frame(true)
+    for (let x = 300; x < 320; x++) f.data[289 * f.w + x] = 150
+    for (let y = 270; y < 290; y++) f.data[y * f.w + 300] = 150
+    expect(findOverlays(f, geom)).toEqual([[400, 200, 559, 289]])
+  })
+
+  it('a revealed box outline (bright frame, colored inside) is not a tooltip', () => {
+    const f = frame(true)
+    for (let y = 201; y < 289; y++) for (let x = 401; x < 559; x++) f.data[y * f.w + x] = 30 // fundo da raridade, não preto
+    expect(findOverlays(f, geom)).toEqual([])
   })
 })
 
