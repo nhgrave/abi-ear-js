@@ -271,8 +271,14 @@ indicador "Vendedor". Medido com filtros simulados (`ABI_REPLAY_FILTER`, `filter
 código anterior não atribuía nenhuma pegada nem preço; agora fica perto do resultado sem filtro. Sem filtro as 17
 gravações ficaram idênticas.
 
+Primeira gravação real com filtro (Vibrance da NVIDIA, 2026-12-26-222412): o fundo das caixas foi de 16 para ~150 e o
+vendedor só era achado depois de 15 s; desde 27/12 a curva é medida no próprio quadro antes de achar o vendedor e ele
+é achado no primeiro quadro (6 pegadas a mais no início).
+
 Em aberto:
-- Confirmar com uma gravação ou print do usuário com o filtro ligado (os filtros simulados são aproximações).
+- Testar outros filtros reais (só o Vibrance foi gravado).
+- Revelação só de qualidade (fundo dourado, baú comum, sem imagem do item) identificada como item: Gold Cup na 1x2
+  Mystery Cargo às 01:27:27 da 222412, com o filtro realçando as cores. Exigir que a imagem não seja o baú comum.
 - Preto e branco com contraste perde preços (175722: 166 contra 221) e o preset "noite" perde tooltips: o nível do
   texto no tooltip podia ser medido no próprio tooltip.
 - Vinheta forte ainda perde ~10% das caixas (a curva é global; precisaria de níveis por região).
